@@ -1035,6 +1035,9 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
             <button type="button" class="btn btn-lfa btn-xl w-100 mt-3 live-tap" id="talkTapBtn" hidden>
               <i class="bi bi-mic me-2" aria-hidden="true"></i><span>แตะแล้วพูด</span>
             </button>
+            <p class="small mt-2 mb-1" id="talkEngineInfo"></p>
+            <div class="form-check form-switch mb-1" id="talkDuplexWrap" hidden><input class="form-check-input" type="checkbox" id="talkDuplex">
+              <label class="form-check-label" for="talkDuplex">ใช้หูฟังอยู่ (พูดแทรกขณะ Gemini กำลังพูดได้)</label></div>
             <p class="mt-2 mb-2 fw-semibold" id="talkStatus" role="status" aria-live="polite">ยังไม่เริ่ม</p>
             <div class="chat-thread" id="talkLog" aria-label="บทสนทนากับแอป" style="min-height:120px;max-height:40vh" hidden></div>
           </div>
@@ -1978,6 +1981,16 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
           <div class="col-sm-6"><label class="form-label" for="setTtsLang">ภาษาเสียงอ่าน</label><select class="form-select" id="setTtsLang" name="ttsLang"><option value="th-TH">ไทย</option><option value="en-US">English</option></select></div>
           <div class="col-sm-6"><label class="form-label" for="setSttLang">ภาษาที่พูด (รับเสียง)</label><select class="form-select" id="setSttLang" name="sttLang"><option value="th-TH">ไทย</option><option value="en-US">English</option></select></div>
         </div>
+        <h2 class="card-lfa-title mt-2"><i class="bi bi-soundwave" aria-hidden="true"></i>เสียงที่ใช้ "คุยกับแอป" (AI EYE)</h2>
+        <fieldset class="mb-3"><legend class="visually-hidden">เสียงที่ใช้คุยกับแอป</legend>
+          <div class="form-check mb-2"><input class="form-check-input" type="radio" id="setEngineApp" name="voiceEngine" value="app" checked>
+            <label class="form-check-label" for="setEngineApp"><b>เสียงของแอป</b> — ใช้เสียงอ่านของเครื่อง ผลวิเคราะห์ภาพละเอียดเหมือนปุ่ม "วิเคราะห์ภาพ" ใช้ได้ทุกที่</label></div>
+          <div class="form-check"><input class="form-check-input" type="radio" id="setEngineGemini" name="voiceEngine" value="gemini">
+            <label class="form-check-label" for="setEngineGemini"><b>เสียง Gemini (คุยสด Gemini Live)</b> — เสียงธรรมชาติ ตอบเร็ว พูดแทรกได้ ดูภาพจากกล้องตลอด (ฟีเจอร์ทดลองของ Google)</label></div>
+        </fieldset>
+        <div class="mb-2" id="setLiveVoiceWrap"><label class="form-label" for="setLiveVoice">เสียงของ Gemini</label>
+          <select class="form-select" id="setLiveVoice" name="liveVoice"></select></div>
+        <p class="small text-muted-lfa mb-3" id="setLiveNote">เสียง Gemini ต้องใช้อินเทอร์เน็ตที่เสถียร ใช้โควตา AI มากกว่าเสียงของแอป และเป็นบริการทดลอง (Preview) ของ Google ถ้าเชื่อมต่อไม่ได้ แอปจะบอกและสลับไปใช้เสียงของแอปให้อัตโนมัติ</p>
         <div class="d-flex flex-wrap gap-2">
           <button type="button" class="btn btn-lfa-outline" id="setTtsTest"><i class="bi bi-play-circle me-1" aria-hidden="true"></i>ทดสอบเสียง</button>
           <button type="submit" class="btn btn-lfa"><i class="bi bi-save me-1" aria-hidden="true"></i>บันทึกการตั้งค่า</button>
@@ -3167,7 +3180,13 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   function fillSettingsForms() {
     const s = State.settings || {};
     fillForm($('#a11yForm'), { fontScale: s.fontScale || 1, theme: s.theme || 'light', highContrast: s.highContrast, largeButtons: s.largeButtons,
-                               reduceMotion: s.reduceMotion, ttsEnabled: s.ttsEnabled, ttsRate: s.ttsRate || 1, ttsLang: s.ttsLang || 'th-TH', sttLang: s.sttLang || 'th-TH' });
+                               reduceMotion: s.reduceMotion, ttsEnabled: s.ttsEnabled, ttsRate: s.ttsRate || 1, ttsLang: s.ttsLang || 'th-TH', sttLang: s.sttLang || 'th-TH',
+                               voiceEngine: s.voiceEngine || 'app' });
+    const vs = $('#setLiveVoice');
+    vs.innerHTML = (CFG.liveVoices || [{ code: 'Kore', label: 'Kore — เสียงผู้หญิง หนักแน่น' }])
+      .map(v => `<option value="${esc(v.code)}">${esc(v.label)}</option>`).join('');
+    vs.value = s.liveVoice || 'Kore';
+    syncEngineForm();
     $('#setFontScaleOut').textContent = Math.round((s.fontScale || 1) * 100) + '%';
     $('#setTtsRateOut').textContent = Number(s.ttsRate || 1).toFixed(1) + 'x';
     fillForm($('#consentForm'), s);
@@ -3176,6 +3195,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     $('#profEmail').value = u.email;
     renderChips($('#profTypes'), CFG.disabilityTypes || [], 'disabilityTypes', u.disabilityTypes);
     renderChips($('#profNeeds'), CFG.assistanceNeeds || [], 'assistanceNeeds', u.assistanceNeeds);
+  }
+
+  /** แสดง/ซ่อนตัวเลือกเสียง Gemini ตามที่เลือก และบอกตรง ๆ ถ้าระบบยังไม่พร้อม */
+  function syncEngineForm() {
+    const gem = $('#setEngineGemini').checked;
+    const liveOk = !CFG.services || CFG.services.live !== false;
+    $('#setLiveVoiceWrap').hidden = !gem;
+    $('#setEngineGemini').disabled = !liveOk && !gem;
+    if (!liveOk) $('#setLiveNote').textContent = 'เสียง Gemini ยังใช้ไม่ได้ — ผู้ดูแลระบบยังไม่ได้เชื่อมต่อ AI หรือปิดฟีเจอร์นี้ไว้ (รอการเชื่อมต่อ)';
   }
 
   ViewInit.settings = () => { fillSettingsForms(); TTS.init(); };
@@ -3195,6 +3223,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       $('#setTtsRateOut').textContent = Number(d.ttsRate).toFixed(1) + 'x';
       applyPrefs({ fontScale: Number(d.fontScale), theme: d.theme, highContrast: d.highContrast, largeButtons: d.largeButtons, reduceMotion: d.reduceMotion });
     });
+    f.addEventListener('change', (e) => { if (e.target.name === 'voiceEngine') syncEngineForm(); });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const d = formData(f);
@@ -3339,8 +3368,9 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
           await call('vision.deleteHistory', { all: true })) { toast('ลบประวัติแล้ว'); loadVisionHistory(); }
     });
   }
-  ViewInit.vision = loadVisionHistory;
-  ViewLeave.vision = () => { Live.stop('หยุดบรรยายเพราะออกจากหน้า AI EYE'); Talk.stop('หยุดคุยเพราะออกจากหน้า AI EYE'); if (Cameras.vision) Cameras.vision.stop(); };
+  ViewInit.vision = (...a) => { try { updateTalkEngineInfo(); } catch (e) { /* ignore */ } return loadVisionHistory(...a); };
+  ViewLeave.vision = () => { Live.stop('หยุดบรรยายเพราะออกจากหน้า AI EYE'); Talk.stop('หยุดคุยเพราะออกจากหน้า AI EYE');
+    if (GLive.running) GLive.stop('หยุดคุยเพราะออกจากหน้า AI EYE', true); if (Cameras.vision) Cameras.vision.stop(); };
 
   /* ---------- AI EYE: โหมดบรรยายต่อเนื่อง ---------- */
   const Live = {
@@ -3397,6 +3427,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 
     async start() {
       if (Talk.running) Talk.stop();
+      if (GLive.running) GLive.stop(null, true);
       const cam = Cameras.vision;
       if (!cam.stream) await cam.open({ noFallback: true });
       if (!cam.stream && cam.lastError && cam.lastError.name === 'ConsentDeclined') { this.status('ยังไม่ได้อนุญาตให้ใช้กล้อง'); return; }
@@ -3600,7 +3631,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       setTimeout(poll, 300);
     },
 
-    async start() {
+    async start(opts) {
+      opts = opts || {};
       if (Live.running) Live.stop();
       if (!(await ensureConsent('mic'))) { this.status('ยังไม่ได้อนุญาตให้ใช้ไมโครโฟน'); return; }
       if (!STT.supported) {
@@ -3614,7 +3646,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 
       this.running = true; this.busy = false; this.tapToTalk = false; this.heardOnce = false;
       this.history = []; this.last = ''; this.lastActivity = Date.now(); this.safetyNoted = false;
-      $('#talkLog').innerHTML = '';
+      if (!opts.intro) $('#talkLog').innerHTML = '';
       const b = $('#talkToggle');
       b.classList.add('live-on'); b.setAttribute('aria-pressed', 'true');
       b.querySelector('span').textContent = 'หยุดคุย';
@@ -3623,7 +3655,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
         if (this.running && !this.busy && Date.now() - this.lastActivity > this.IDLE_MS) this.stop('ไม่มีการพูดคุย 5 นาที หยุดคุยแล้ว');
       }, 15000);
 
-      const hello = 'เริ่มคุยกับแอปแล้ว ถามได้เลย เช่น ข้างหน้ามีอะไร หรือ อันนี้คืออะไร' +
+      const hello = (opts.intro ? opts.intro + ' ' : '') + 'เริ่มคุยกับแอปแล้ว ถามได้เลย เช่น ข้างหน้ามีอะไร หรือ อันนี้คืออะไร' +
         (cam.stream ? '' : ' ตอนนี้เปิดกล้องไม่ได้ จึงตอบได้เฉพาะคำถามทั่วไป') + ' พูดว่า หยุด เพื่อจบ';
       this.status('กำลังพูด...');
       this.speakThen(hello, () => this.listen());
@@ -3741,11 +3773,353 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     }
   };
 
+  /* ---------- AI EYE: คุยสดด้วยเสียงจริงของ Gemini (Gemini Live) ----------
+   * เบราว์เซอร์ขอ "โทเคนชั่วคราว" จากเซิร์ฟเวอร์ (API Key ไม่ออกมาที่หน้าเว็บ)
+   * แล้วเชื่อมต่อ WebSocket กับ Gemini Live โดยตรง:
+   *   ไมค์ → PCM16 16kHz → Gemini · ภาพกล้อง JPEG ทุก ~1.5 วินาที → Gemini · เสียง PCM16 24kHz ← Gemini
+   */
+  const GLive = {
+    running: false, ws: null, ac: null, mic: null, micSrc: null, micNode: null, sink: null,
+    setupMsg: null, handle: null, reconnects: 0, sources: [], nextT: 0, speakingUntil: 0,
+    micBuf: [], micLen: 0, pending: [], pendingLen: 0, frameTimer: null, idleTimer: null,
+    wakeLock: null, inText: '', outText: '', lastActivity: 0, micOpen: false, closing: false,
+    IDLE_MS: 5 * 60000, FRAME_MS: 1500, CHUNK: 1600, // 1600 ตัวอย่าง = 0.1 วินาทีที่ 16kHz
+
+    enabled() { return !!(State.settings && State.settings.voiceEngine === 'gemini'); },
+    supported() {
+      return !!(window.WebSocket && (window.AudioContext || window.webkitAudioContext) &&
+        navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    },
+    duplex() { return $('#talkDuplex').checked; },
+    status(t) { $('#talkStatus').textContent = t; },
+    log(who, text) {
+      text = String(text || '').trim();
+      if (!text) return;
+      const box = $('#talkLog');
+      box.hidden = false;
+      box.insertAdjacentHTML('beforeend', `<div class="bubble ${who === 'me' ? 'me' : 'ai'}"><span class="bubble-meta">${who === 'me' ? 'ฉัน' : 'Gemini'}</span>${esc(text)}</div>`);
+      scrollBottom(box);
+    },
+    setButton(on) {
+      const b = $('#talkToggle');
+      b.classList.toggle('live-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.querySelector('span').textContent = on ? 'หยุดคุย' : 'เริ่มคุยกับแอป';
+      b.querySelector('i').className = on ? 'bi bi-stop-circle-fill me-2' : 'bi bi-mic-fill me-2';
+    },
+
+    async start() {
+      if (Live.running) Live.stop();
+      if (!this.supported()) return this.fallback('เบราว์เซอร์นี้ไม่รองรับเสียง Gemini');
+      // ต้องสร้างระบบเสียงทันทีในจังหวะที่ผู้ใช้แตะ (iPhone ไม่ให้เปิดเสียงทีหลัง)
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!this.ac || this.ac.state === 'closed') this.ac = new AC();
+        if (this.ac.resume) this.ac.resume();
+      } catch (e) { return this.fallback('เปิดระบบเสียงไม่ได้'); }
+
+      this.running = true; this.closing = false; this.handle = null; this.reconnects = 0;
+      this.inText = ''; this.outText = ''; this.lastActivity = Date.now(); this.micOpen = false;
+      $('#talkLog').innerHTML = '';
+      this.setButton(true);
+      this.status('กำลังขออนุญาตไมโครโฟน...');
+
+      if (!(await ensureConsent('mic'))) { this.stop('ยังไม่ได้อนุญาตให้ใช้ไมโครโฟน', true); return; }
+      try {
+        this.mic = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+        });
+      } catch (e) {
+        this.stop('เปิดไมโครโฟนไม่ได้ (' + (e.name || 'error') + ') กรุณาอนุญาตไมโครโฟนในเบราว์เซอร์', true);
+        return;
+      }
+      if (!this.running) return;
+      const cam = Cameras.vision;
+      if (!cam.stream) await cam.open({ noFallback: true });
+      try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { this.wakeLock = null; }
+
+      this.status('กำลังเชื่อมต่อ Gemini...');
+      try {
+        await this.connect();
+      } catch (e) {
+        if (!this.running) return;
+        return this.fallback(e.message || 'เชื่อมต่อ Gemini ไม่สำเร็จ');
+      }
+      if (!this.running) return;
+      try { await this.startMic(); } catch (e) { this.stop('เริ่มส่งเสียงไมโครโฟนไม่สำเร็จ: ' + e.message, true); return; }
+      this.frameTimer = setInterval(() => this.sendFrame(), this.FRAME_MS);
+      this.idleTimer = setInterval(() => {
+        if (this.running && Date.now() - this.lastActivity > this.IDLE_MS) this.stop('ไม่มีการพูดคุย 5 นาที หยุดคุยแล้ว');
+      }, 15000);
+      this.beep(660);
+      this.micOpen = true;
+      this.status('🎙 คุยกับ Gemini ได้เลย' + (cam.stream ? ' (Gemini เห็นภาพจากกล้อง)' : ' (เปิดกล้องไม่ได้ — คุยได้เฉพาะเรื่องทั่วไป)') + ' · พูด "หยุด" เพื่อจบ');
+      announce('เชื่อมต่อ Gemini แล้ว พูดได้เลย');
+    },
+
+    /** ขอโทเคนใหม่แล้วต่อสาย (ใช้ทั้งตอนเริ่มและตอนต่อสายใหม่พร้อมความจำเดิม) */
+    async connect() {
+      const res = await api('vision.liveToken', {}, { silent: true });
+      if (!this.running) throw new Error('หยุดแล้ว');
+      const setup = Object.assign({}, res.setup, { sessionResumption: this.handle ? { handle: this.handle } : {} });
+      this.setupMsg = JSON.stringify({ setup: setup });
+      return new Promise((resolve, reject) => {
+        let ready = false;
+        const ws = new WebSocket((res.wsUrl || 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained') +
+          '?access_token=' + encodeURIComponent(res.token));
+        const old = this.ws;
+        this.ws = ws;
+        if (old) { try { old.onclose = null; old.close(); } catch (e) { /* ignore */ } }
+        const to = setTimeout(() => {
+          if (ready) return;
+          try { ws.close(); } catch (e) { /* ignore */ }
+          reject(new Error('Gemini ไม่ตอบรับภายใน 15 วินาที'));
+        }, 15000);
+        ws.onopen = () => ws.send(this.setupMsg);
+        ws.onmessage = async (ev) => {
+          let txt = ev.data;
+          if (typeof txt !== 'string') {
+            try { txt = txt.text ? await txt.text() : new TextDecoder().decode(txt); } catch (e) { return; }
+          }
+          let m; try { m = JSON.parse(txt); } catch (e) { return; }
+          if (!ready && m && 'setupComplete' in m) { ready = true; clearTimeout(to); resolve(); }
+          if (this.ws === ws) this.onMessage(m);
+        };
+        ws.onerror = () => { /* รายละเอียดจะมาที่ onclose */ };
+        ws.onclose = (ev) => {
+          clearTimeout(to);
+          const why = this.closeReason(ev);
+          if (!ready) { reject(new Error(why)); return; }
+          if (this.ws === ws) this.onDropped(why);
+        };
+      });
+    },
+
+    closeReason(ev) {
+      const r = String((ev && ev.reason) || '');
+      console.warn('Gemini Live ปิดการเชื่อมต่อ', ev && ev.code, r);
+      if (/not found|not supported|unsupported|is not available/i.test(r)) return 'รุ่น Gemini Live ที่ตั้งไว้ใช้ไม่ได้ (ผู้ดูแล: แก้ gemini_live_model แล้วรัน TestGeminiLive)';
+      if (/quota|exhaust|rate|429/i.test(r)) return 'โควตา Gemini Live หมดชั่วคราว';
+      if (/token|auth|permission|unauthenticated|expired/i.test(r)) return 'สิทธิ์เชื่อมต่อ Gemini หมดอายุหรือไม่ถูกต้อง';
+      if (/language/i.test(r)) return 'Gemini Live ไม่รองรับภาษาที่ตั้งไว้';
+      return 'Gemini ตัดการเชื่อมต่อ' + (r ? ' (' + r.slice(0, 120) + ')' : (ev && ev.code ? ' (รหัส ' + ev.code + ')' : ''));
+    },
+
+    /** สายหลุดระหว่างคุย → ต่อใหม่พร้อมความจำเดิม (สูงสุด 3 ครั้งติดกัน) */
+    async onDropped(why) {
+      if (!this.running || this.closing) return;
+      if (this.reconnects >= 3) return this.stop('หยุดคุย: ' + why);
+      this.reconnects++;
+      this.flushAudio();
+      this.status('กำลังต่อสายใหม่...');
+      try {
+        await this.connect();
+        this.reconnects = 0;
+        this.status('🎙 ต่อสายแล้ว คุยต่อได้เลย');
+      } catch (e) {
+        if (this.running) this.stop('หยุดคุย: ' + (e.message || why));
+      }
+    },
+
+    onMessage(m) {
+      if (!m) return;
+      if (m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) {
+        this.handle = m.sessionResumptionUpdate.newHandle;
+      }
+      if (m.goAway) { // Google แจ้งว่าจะตัดสายเร็ว ๆ นี้ → ต่อสายใหม่ล่วงหน้า
+        this.closing = false;
+        this.onDropped('ครบเวลาการเชื่อมต่อ');
+        return;
+      }
+      const sc = m.serverContent;
+      if (!sc) return;
+      if (sc.interrupted) this.flushAudio();
+      if (sc.inputTranscription && sc.inputTranscription.text) {
+        this.inText += sc.inputTranscription.text;
+        this.lastActivity = Date.now();
+        const t = this.inText.replace(/\s+/g, '');
+        if (/^(หยุดคุย|หยุด|เลิกคุย|จบการสนทนา|พอแล้ว)$/.test(t) || /^stop$/i.test(t)) {
+          this.log('me', this.inText);
+          return this.stop('หยุดคุยแล้ว');
+        }
+      }
+      if (sc.outputTranscription && sc.outputTranscription.text) this.outText += sc.outputTranscription.text;
+      if (sc.modelTurn && Array.isArray(sc.modelTurn.parts)) {
+        if (this.inText) { this.log('me', this.inText); this.inText = ''; }
+        sc.modelTurn.parts.forEach(p => {
+          if (p.inlineData && /^audio\//.test(p.inlineData.mimeType || 'audio/pcm') && p.inlineData.data) this.play(p.inlineData.data);
+        });
+      }
+      if (sc.turnComplete || sc.interrupted) {
+        if (this.inText) { this.log('me', this.inText); this.inText = ''; }
+        if (this.outText) {
+          this.log('ai', this.outText + (sc.interrupted ? ' …' : ''));
+          $('#visionResult').textContent = this.outText;
+          this.outText = '';
+        }
+        this.lastActivity = Date.now();
+      }
+    },
+
+    /* ---------- เสียงออก: PCM16 24kHz ---------- */
+    play(b64) {
+      try {
+        const bin = atob(b64);
+        const n = bin.length >> 1;
+        if (!n) return;
+        const buf = this.ac.createBuffer(1, n, 24000);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+          let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+          if (v >= 32768) v -= 65536;
+          ch[i] = v / 32768;
+        }
+        const src = this.ac.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ac.destination);
+        const t = Math.max(this.ac.currentTime + 0.04, this.nextT);
+        src.start(t);
+        this.nextT = t + buf.duration;
+        this.sources.push(src);
+        src.onended = () => { const i = this.sources.indexOf(src); if (i > -1) this.sources.splice(i, 1); };
+        this.speakingUntil = performance.now() + (this.nextT - this.ac.currentTime) * 1000;
+        this.status('🔊 Gemini กำลังพูด...' + (this.duplex() ? ' (พูดแทรกได้)' : ''));
+        clearTimeout(this.doneTimer);
+        this.doneTimer = setTimeout(() => { if (this.running) this.status('🎙 กำลังฟัง... พูดได้เลย'); },
+          Math.max(0, this.speakingUntil - performance.now()) + 300);
+      } catch (e) { console.warn('เล่นเสียง Gemini ไม่ได้', e); }
+    },
+    flushAudio() {
+      this.sources.forEach(s => { try { s.onended = null; s.stop(); } catch (e) { /* ignore */ } });
+      this.sources = []; this.nextT = 0; this.speakingUntil = 0;
+    },
+    beep(freq) {
+      try { const o = this.ac.createOscillator(), g = this.ac.createGain();
+        o.frequency.value = freq || 660; g.gain.value = 0.07; o.connect(g); g.connect(this.ac.destination);
+        o.start(); o.stop(this.ac.currentTime + 0.1); } catch (e) { /* ignore */ }
+    },
+
+    /* ---------- เสียงเข้า: ไมค์ → PCM16 16kHz ---------- */
+    async startMic() {
+      this.micSrc = this.ac.createMediaStreamSource(this.mic);
+      this.sink = this.ac.createGain(); this.sink.gain.value = 0; // ต่อให้กราฟเสียงทำงาน แต่ไม่ให้ได้ยินเสียงตัวเอง
+      this.sink.connect(this.ac.destination);
+      this.micBuf = []; this.micLen = 0; this.pending = []; this.pendingLen = 0;
+      let ok = false;
+      if (this.ac.audioWorklet && window.AudioWorkletNode) {
+        try {
+          const code = "class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('lfa-mic',P);";
+          const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+          await this.ac.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+          this.micNode = new AudioWorkletNode(this.ac, 'lfa-mic');
+          this.micNode.port.onmessage = (e) => this.onMic(e.data);
+          ok = true;
+        } catch (e) { console.warn('AudioWorklet ใช้ไม่ได้ ใช้วิธีสำรอง', e); }
+      }
+      if (!ok) {
+        this.micNode = this.ac.createScriptProcessor(4096, 1, 1);
+        this.micNode.onaudioprocess = (e) => this.onMic(new Float32Array(e.inputBuffer.getChannelData(0)));
+      }
+      this.micSrc.connect(this.micNode);
+      this.micNode.connect(this.sink);
+    },
+    onMic(f32) {
+      if (!this.running || !this.micOpen) return;
+      // ไม่ใช้หูฟัง: ไม่ส่งเสียงไมค์ขณะ Gemini พูด กันเสียงลำโพงย้อนเข้าไมค์ (Gemini จะคิดว่าเราพูดแทรก)
+      if (!this.duplex() && performance.now() < this.speakingUntil + 400) { this.micBuf = []; this.micLen = 0; return; }
+      this.micBuf.push(f32); this.micLen += f32.length;
+      const ratio = this.ac.sampleRate / 16000;
+      if (this.micLen < ratio * this.CHUNK) return;
+      const all = new Float32Array(this.micLen);
+      let o = 0; this.micBuf.forEach(b => { all.set(b, o); o += b.length; });
+      const outLen = Math.floor(all.length / ratio);
+      const out = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.min(all.length, Math.floor((i + 1) * ratio)));
+        let sum = 0; for (let j = a; j < b; j++) sum += all[j];
+        let v = sum / (b - a); v = Math.max(-1, Math.min(1, v));
+        out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+      }
+      const rest = all.subarray(Math.floor(outLen * ratio));
+      this.micBuf = rest.length ? [new Float32Array(rest)] : []; this.micLen = rest.length;
+      this.send({ realtimeInput: { audio: { data: this.b64(out.buffer), mimeType: 'audio/pcm;rate=16000' } } });
+    },
+    b64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    },
+    send(obj) {
+      const ws = this.ws;
+      if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (e) { /* ignore */ } }
+    },
+    sendFrame() {
+      const cam = Cameras.vision, v = $('#visionVideo');
+      if (!this.running || !cam.stream || !v.videoWidth || document.hidden) return;
+      const img = Live.frame(v, 768, 0.6);
+      this.send({ realtimeInput: { video: { data: img.data, mimeType: img.mimeType } } });
+    },
+
+    /** ใช้เสียง Gemini ไม่ได้ → บอกตรง ๆ แล้วสลับไปใช้เสียงของแอป */
+    fallback(why) {
+      this.stop(null, true);
+      const msg = 'ใช้เสียง Gemini ไม่ได้: ' + why + ' — สลับไปใช้เสียงของแอปแทน';
+      $('#talkLog').hidden = false;
+      $('#talkLog').insertAdjacentHTML('beforeend', `<div class="bubble ai"><span class="bubble-meta">ระบบ</span>${esc(msg)}</div>`);
+      announce(msg, true);
+      Talk.start({ intro: 'ใช้เสียง Gemini ไม่ได้ ตอนนี้ใช้เสียงของแอปแทน' });
+    },
+
+    stop(reason, silent) {
+      const wasRunning = this.running;
+      this.running = false; this.closing = true; this.micOpen = false;
+      clearInterval(this.frameTimer); clearInterval(this.idleTimer); clearTimeout(this.doneTimer);
+      if (this.ws) { try { this.ws.onclose = null; this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
+      this.flushAudio();
+      try { if (this.micSrc) this.micSrc.disconnect(); if (this.micNode) this.micNode.disconnect(); if (this.sink) this.sink.disconnect(); } catch (e) { /* ignore */ }
+      this.micSrc = this.micNode = this.sink = null;
+      if (this.mic) { this.mic.getTracks().forEach(t => t.stop()); this.mic = null; }
+      if (this.wakeLock) { try { this.wakeLock.release(); } catch (e) { /* ignore */ } this.wakeLock = null; }
+      this.setButton(false);
+      if (!wasRunning && !reason) return;
+      if (reason) {
+        this.status(reason);
+        announce(reason, true);
+        if (!silent) TTS.speak(reason);
+      }
+    }
+  };
+
+  /** บอกผู้ใช้ว่าตอนนี้ปุ่ม "เริ่มคุยกับแอป" จะใช้เสียงแบบไหน */
+  function updateTalkEngineInfo() {
+    const gem = GLive.enabled();
+    $('#talkEngineInfo').innerHTML = gem
+      ? '<i class="bi bi-soundwave me-1" aria-hidden="true"></i>ใช้ <b>เสียง Gemini (คุยสด)</b> — เปลี่ยนได้ที่ ตั้งค่า → การเข้าถึง'
+      : '<i class="bi bi-volume-up me-1" aria-hidden="true"></i>ใช้ <b>เสียงของแอป</b> — เปลี่ยนเป็นเสียง Gemini ได้ที่ ตั้งค่า → การเข้าถึง';
+    $('#talkDuplexWrap').hidden = !gem;
+  }
+
   function bindLive() {
-    $('#talkToggle').addEventListener('click', () => { if (Talk.running) Talk.stop(); else Talk.start(); });
+    $('#talkToggle').addEventListener('click', () => {
+      if (GLive.running) GLive.stop('หยุดคุยแล้ว');
+      else if (Talk.running) Talk.stop();
+      else if (GLive.enabled()) GLive.start();
+      else Talk.start();
+    });
     $('#talkTapBtn').addEventListener('click', () => Talk.tapListen());
-    document.addEventListener('visibilitychange', () => { if (document.hidden && Talk.running) Talk.stop('หยุดคุยเพราะออกจากหน้าแอป'); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Talk.running) Talk.stop(); });
+    try { $('#talkDuplex').checked = store.lget('lfa_duplex', false) === true; } catch (e) { /* ignore */ }
+    $('#talkDuplex').addEventListener('change', (e) => store.lset('lfa_duplex', e.target.checked));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      if (Talk.running) Talk.stop('หยุดคุยเพราะออกจากหน้าแอป');
+      if (GLive.running) GLive.stop('หยุดคุยเพราะออกจากหน้าแอป', true);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (Talk.running) Talk.stop();
+      if (GLive.running) GLive.stop('หยุดคุยแล้ว');
+    });
     $('#liveToggle').addEventListener('click', () => { if (Live.running) Live.stop(); else Live.start(); });
     const syncTrigger = () => { $('#liveIntervalWrap').hidden = $('#liveTrigger').value !== 'interval'; };
     $('#liveTrigger').addEventListener('change', syncTrigger); syncTrigger();
