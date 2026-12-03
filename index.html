@@ -3375,12 +3375,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
       return s / a.length;
     },
-    frame(video) {
+    frame(video, maxSide, quality) {
       const c = $('#captureCanvas');
-      const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+      const scale = Math.min(1, (maxSide || 960) / Math.max(video.videoWidth, video.videoHeight));
       c.width = Math.round(video.videoWidth * scale); c.height = Math.round(video.videoHeight * scale);
       c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-      return splitDataUrl(c.toDataURL('image/jpeg', 0.8));
+      return splitDataUrl(c.toDataURL('image/jpeg', quality || 0.8));
     },
     schedule(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.tick(), ms); },
     /** เสียง "ติ๊ด" สั้น ๆ บอกผู้ใช้ว่ากำลังส่งภาพให้ AI (ไม่ต้องดูหน้าจอ) */
@@ -3613,7 +3613,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { this.wakeLock = null; }
 
       this.running = true; this.busy = false; this.tapToTalk = false; this.heardOnce = false;
-      this.history = []; this.last = ''; this.lastActivity = Date.now();
+      this.history = []; this.last = ''; this.lastActivity = Date.now(); this.safetyNoted = false;
       $('#talkLog').innerHTML = '';
       const b = $('#talkToggle');
       b.classList.add('live-on'); b.setAttribute('aria-pressed', 'true');
@@ -3714,14 +3714,16 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       this.status('กำลังคิด...');
       this.beep(880);
       const cam = Cameras.vision, v = $('#visionVideo');
-      const payload = { question: text, history: this.history.slice(-6) };
-      if (cam.stream && v.videoWidth) { const img = Live.frame(v); payload.image = img.data; payload.mimeType = img.mimeType; }
+      const payload = { question: text, history: this.history.slice(-6), safetyNoted: this.safetyNoted };
+      // ความละเอียดเท่าปุ่ม "วิเคราะห์ภาพ" (1280px) เพื่อให้อ่านตัวหนังสือ/ธนบัตรได้แม่นเท่ากัน
+      if (cam.stream && v.videoWidth) { const img = Live.frame(v, 1280, 0.85); payload.image = img.data; payload.mimeType = img.mimeType; }
       try {
         const res = await api('vision.talk', payload, { silent: true });
         if (!this.running) return;
         this.last = res.answer;
         this.history.push({ q: text, a: res.answer });
-        this.log('ai', res.answer);
+        if (res.mode === 'surroundings') this.safetyNoted = true; // คำเตือนเรื่องการเดินพูดครั้งเดียวพอ
+        this.log('ai', (res.mode && res.mode !== 'general' ? '[' + res.modeLabel + '] ' : '') + res.answer);
         $('#visionResult').textContent = res.answer;
         announce(res.answer);
         this.status('กำลังตอบ...');
