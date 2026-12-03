@@ -6,7 +6,7 @@
        วางลิงก์เว็บแอปของ Apps Script ที่ลงท้ายด้วย /exec ระหว่างเครื่องหมาย ' '
        ดูลิงก์ได้ที่ Apps Script → การทำให้ใช้งานได้ → จัดการการทำให้ใช้งานได้
        ================================================================ -->
-  <script>window.__API_URL__ = 'https://script.google.com/macros/s/AKfycbzhnbFdFNV5E6JaECxsa4V3lMGZaMi9qOXM2AV8LllbkfskmfNiLOsi3aKCoIGQxK6Q/exec';</script>
+  <script>window.__API_URL__ = 'https://script.google.com/a/macros/streetrat.ac.th/s/AKfycbzhnbFdFNV5E6JaECxsa4V3lMGZaMi9qOXM2AV8LllbkfskmfNiLOsi3aKCoIGQxK6Q/exec';</script>
 
     <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -441,8 +441,8 @@ textarea.form-control { min-height: 120px; }
 
 .live-box { border-top: 2px dashed var(--border); padding-top: 1.25rem; }
 .live-tap { min-height: 140px; font-size: 1.45rem; }
-#liveToggle.live-on { background: var(--lfa-red) !important; animation: pulse 2s infinite; }
-[data-contrast="high"] #liveToggle.live-on { background: #ff4d4d !important; color: #000 !important; }
+#liveToggle.live-on, #talkToggle.live-on { background: var(--lfa-red) !important; animation: pulse 2s infinite; }
+[data-contrast="high"] #liveToggle.live-on, [data-contrast="high"] #talkToggle.live-on { background: #ff4d4d !important; color: #000 !important; }
 
 /* ---------- Chat / Bridge ---------- */
 .chat-thread {
@@ -1023,6 +1023,20 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
             </button>
             <p class="mt-2 mb-0 fw-semibold" id="liveStatus" role="status" aria-live="polite">ยังไม่เริ่ม</p>
             <p class="small text-muted-lfa mt-1 mb-0">คำบรรยายช้ากว่าความจริงหลายวินาที <b>ห้ามใช้หลบสิ่งกีดขวางขณะเดิน</b> · กด Esc หรือปุ่มหยุดได้ทุกเมื่อ · ใช้โควตา AI ทุกครั้งที่ภาพเปลี่ยน</p>
+          </div>
+
+          <!-- โหมดคุยกับแอปด้วยเสียง -->
+          <div class="live-box mt-4" id="talkBox">
+            <h2 class="card-lfa-title"><i class="bi bi-chat-dots" aria-hidden="true"></i>คุยกับแอปด้วยเสียง</h2>
+            <p class="small text-muted-lfa mb-2">แตะเริ่มครั้งเดียว แล้วพูดถามได้เลย เช่น "ข้างหน้ามีอะไร" "อันนี้คืออะไร" "ป้ายเขียนว่าอะไร" หรือคำถามทั่วไป แอปดูภาพจากกล้องประกอบทุกครั้ง · พูด <b>"หยุด"</b> เพื่อจบ · <b>"พูดอีกครั้ง"</b> เพื่อฟังซ้ำ</p>
+            <button type="button" class="btn btn-lfa btn-xl w-100" id="talkToggle" aria-pressed="false">
+              <i class="bi bi-mic-fill me-2" aria-hidden="true"></i><span>เริ่มคุยกับแอป</span>
+            </button>
+            <button type="button" class="btn btn-lfa btn-xl w-100 mt-3 live-tap" id="talkTapBtn" hidden>
+              <i class="bi bi-mic me-2" aria-hidden="true"></i><span>แตะแล้วพูด</span>
+            </button>
+            <p class="mt-2 mb-2 fw-semibold" id="talkStatus" role="status" aria-live="polite">ยังไม่เริ่ม</p>
+            <div class="chat-thread" id="talkLog" aria-label="บทสนทนากับแอป" style="min-height:120px;max-height:40vh" hidden></div>
           </div>
         </div>
       </div>
@@ -2539,15 +2553,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
           'audio-capture': 'ไม่พบไมโครโฟนในอุปกรณ์',
           'network': 'การรับเสียงต้องใช้อินเทอร์เน็ต กรุณาตรวจสอบการเชื่อมต่อ'
         };
-        if (ev.error !== 'aborted') {
+        if (ev.error !== 'aborted' && !o.quiet) {
           const msg = map[ev.error] || 'รับเสียงไม่สำเร็จ (' + ev.error + ')';
           if (ev.error === 'no-speech') toast(msg, 'info'); else showError(new Error(msg), 'ไมโครโฟน');
         }
         o.onError && o.onError(ev.error);
       };
       r.onend = () => { this.rec = null; o.onEnd && o.onEnd(); };
-      try { r.start(); this.rec = r; TTS.stop(); announce('กำลังฟัง พูดได้เลย'); return true; }
-      catch (e) { showError(new Error('เริ่มรับเสียงไม่สำเร็จ กรุณาลองใหม่')); return false; }
+      try { r.start(); this.rec = r; TTS.stop(); if (!o.quiet) announce('กำลังฟัง พูดได้เลย'); return true; }
+      catch (e) { if (!o.quiet) showError(new Error('เริ่มรับเสียงไม่สำเร็จ กรุณาลองใหม่')); return false; }
     },
     stop() { if (this.rec) { try { this.rec.stop(); } catch (e) { /* ignore */ } this.rec = null; } }
   };
@@ -3019,6 +3033,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     if (!(await confirmDlg('ออกจากระบบ?', '', 'ออกจากระบบ'))) return;
     TTS.stop(); STT.stop();
     if (Live.running) Live.stop();
+    if (Talk.running) Talk.stop();
     Object.values(Cameras).forEach(c => c && c.stop());
     await call('auth.logout', {}, { silent: true, quiet: true });
     handleAuthExpired('ออกจากระบบเรียบร้อย');
@@ -3325,7 +3340,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     });
   }
   ViewInit.vision = loadVisionHistory;
-  ViewLeave.vision = () => { Live.stop('หยุดบรรยายเพราะออกจากหน้า AI EYE'); if (Cameras.vision) Cameras.vision.stop(); };
+  ViewLeave.vision = () => { Live.stop('หยุดบรรยายเพราะออกจากหน้า AI EYE'); Talk.stop('หยุดคุยเพราะออกจากหน้า AI EYE'); if (Cameras.vision) Cameras.vision.stop(); };
 
   /* ---------- AI EYE: โหมดบรรยายต่อเนื่อง ---------- */
   const Live = {
@@ -3381,6 +3396,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     interval() { return Number($('#liveInterval').value || 10) * 1000; },
 
     async start() {
+      if (Talk.running) Talk.stop();
       const cam = Cameras.vision;
       if (!cam.stream) await cam.open({ noFallback: true });
       if (!cam.stream && cam.lastError && cam.lastError.name === 'ConsentDeclined') { this.status('ยังไม่ได้อนุญาตให้ใช้กล้อง'); return; }
@@ -3551,7 +3567,183 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       }
     }
   };
+  /* ---------- AI EYE: โหมดคุยกับแอปด้วยเสียง (ฟังตลอดเวลา) ---------- */
+  const Talk = {
+    running: false, busy: false, listening: false, tapToTalk: false, heardOnce: false,
+    history: [], last: '', lastActivity: 0, wakeLock: null, ac: null, idleTimer: null,
+    IDLE_MS: 5 * 60000,
+
+    status(t) { $('#talkStatus').textContent = t; },
+    log(who, text) {
+      const box = $('#talkLog');
+      box.hidden = false;
+      box.insertAdjacentHTML('beforeend', `<div class="bubble ${who === 'me' ? 'me' : 'ai'}"><span class="bubble-meta">${who === 'me' ? 'ฉัน' : 'แอป'}</span>${esc(text)}</div>`);
+      scrollBottom(box);
+    },
+    beep(freq) {
+      try { if (!this.ac) return; const o = this.ac.createOscillator(), g = this.ac.createGain();
+        o.frequency.value = freq || 660; g.gain.value = 0.07; o.connect(g); g.connect(this.ac.destination);
+        o.start(); o.stop(this.ac.currentTime + 0.1); } catch (e) { /* ignore */ }
+    },
+    /** พูดแล้วรอจนพูดจบจริง (ตรวจสถานะเบราว์เซอร์ ไม่พึ่งเหตุการณ์ onend อย่างเดียว) */
+    speakThen(text, cb) {
+      TTS.speak(text);
+      if (!TTS.supported) { setTimeout(cb, Math.min(8000, 800 + text.length * 60)); return; }
+      const t0 = Date.now();
+      const poll = () => {
+        if (!this.running) return;
+        const busy = speechSynthesis.speaking || speechSynthesis.pending;
+        if (busy || Date.now() - t0 < 700) return setTimeout(poll, 300);
+        TTS.setSpeaking(false);
+        setTimeout(cb, 250); // เว้นช่วงสั้น ๆ ไม่ให้ไมค์ได้ยินเสียงท้ายประโยค
+      };
+      setTimeout(poll, 300);
+    },
+
+    async start() {
+      if (Live.running) Live.stop();
+      if (!(await ensureConsent('mic'))) { this.status('ยังไม่ได้อนุญาตให้ใช้ไมโครโฟน'); return; }
+      if (!STT.supported) {
+        this.status('เบราว์เซอร์นี้ไม่รองรับการฟังเสียงพูด — แนะนำ Chrome (Android/คอมพิวเตอร์) หรือ Safari (iPhone)');
+        return;
+      }
+      const cam = Cameras.vision;
+      if (!cam.stream) await cam.open({ noFallback: true });
+      try { if (!this.ac) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ac = new AC(); } if (this.ac && this.ac.resume) this.ac.resume(); } catch (e) { this.ac = null; }
+      try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { this.wakeLock = null; }
+
+      this.running = true; this.busy = false; this.tapToTalk = false; this.heardOnce = false;
+      this.history = []; this.last = ''; this.lastActivity = Date.now();
+      $('#talkLog').innerHTML = '';
+      const b = $('#talkToggle');
+      b.classList.add('live-on'); b.setAttribute('aria-pressed', 'true');
+      b.querySelector('span').textContent = 'หยุดคุย';
+      b.querySelector('i').className = 'bi bi-stop-circle-fill me-2';
+      this.idleTimer = setInterval(() => {
+        if (this.running && !this.busy && Date.now() - this.lastActivity > this.IDLE_MS) this.stop('ไม่มีการพูดคุย 5 นาที หยุดคุยแล้ว');
+      }, 15000);
+
+      const hello = 'เริ่มคุยกับแอปแล้ว ถามได้เลย เช่น ข้างหน้ามีอะไร หรือ อันนี้คืออะไร' +
+        (cam.stream ? '' : ' ตอนนี้เปิดกล้องไม่ได้ จึงตอบได้เฉพาะคำถามทั่วไป') + ' พูดว่า หยุด เพื่อจบ';
+      this.status('กำลังพูด...');
+      this.speakThen(hello, () => this.listen());
+    },
+
+    stop(reason) {
+      if (!this.running) return;
+      this.running = false; this.listening = false; this.busy = false;
+      STT.stop();
+      clearInterval(this.idleTimer);
+      if (this.wakeLock) { try { this.wakeLock.release(); } catch (e) { /* ignore */ } this.wakeLock = null; }
+      $('#talkTapBtn').hidden = true;
+      const b = $('#talkToggle');
+      b.classList.remove('live-on'); b.setAttribute('aria-pressed', 'false');
+      b.querySelector('span').textContent = 'เริ่มคุยกับแอป';
+      b.querySelector('i').className = 'bi bi-mic-fill me-2';
+      this.status(reason || 'หยุดคุยแล้ว');
+      announce(reason || 'หยุดคุยแล้ว', true);
+      TTS.speak(reason || 'หยุดคุยแล้ว');
+    },
+
+    async listen() {
+      if (!this.running || this.busy) return;
+      if (this.tapToTalk) { this.status('แตะปุ่ม "แตะแล้วพูด" แล้วพูดได้เลย'); return; }
+      this.listening = true;
+      this.status('🎙 กำลังฟัง... พูดได้เลย');
+      this.beep(660);
+      let got = false;
+      const ok = await STT.start({
+        quiet: true,
+        onResult: (fin) => { if (fin && !got) { got = true; this.heardOnce = true; this.handle(fin); } },
+        onError: (code) => {
+          // บางเบราว์เซอร์ (เช่น Safari บางรุ่น) ไม่ให้เริ่มฟังเองซ้ำ ต้องแตะก่อนพูดทุกครั้ง
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            if (this.heardOnce) this.useTapToTalk();
+            else this.stop('ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน กรุณาอนุญาตในเบราว์เซอร์แล้วลองใหม่');
+          }
+        },
+        onEnd: () => {
+          this.listening = false;
+          // จบรอบฟังโดยไม่ได้ยินอะไร → ฟังต่อ
+          if (this.running && !got && !this.busy && !this.tapToTalk) setTimeout(() => this.listen(), 300);
+        }
+      });
+      if (!ok && this.running && !this.tapToTalk) {
+        if (this.heardOnce) this.useTapToTalk();
+        else this.stop('เริ่มฟังเสียงไม่สำเร็จ');
+      }
+    },
+
+    useTapToTalk() {
+      if (this.tapToTalk || !this.running) return;
+      this.tapToTalk = true;
+      STT.stop();
+      $('#talkTapBtn').hidden = false;
+      $('#talkTapBtn').focus();
+      this.status('อุปกรณ์นี้ไม่ให้แอปฟังต่อเนื่องเอง — แตะปุ่มใหญ่ "แตะแล้วพูด" ก่อนพูดแต่ละครั้ง');
+      TTS.speak('อุปกรณ์นี้ไม่ให้แอปฟังต่อเนื่องเอง แตะปุ่มใหญ่ก่อนพูดแต่ละครั้ง');
+    },
+
+    async tapListen() {
+      if (!this.running || this.busy || this.listening) return;
+      TTS.stop();
+      this.listening = true;
+      this.status('🎙 กำลังฟัง... พูดได้เลย');
+      this.beep(660);
+      let got = false;
+      await STT.start({
+        quiet: true,
+        onResult: (fin) => { if (fin && !got) { got = true; this.handle(fin); } },
+        onEnd: () => { this.listening = false; if (this.running && !got && !this.busy) this.status('ไม่ได้ยินเสียง — แตะปุ่มใหญ่แล้วพูดอีกครั้ง'); }
+      });
+    },
+
+    async handle(text) {
+      text = String(text || '').trim();
+      if (!text || !this.running) return;
+      this.lastActivity = Date.now();
+      this.busy = true;
+      STT.stop();
+      this.log('me', text);
+      const t = text.replace(/\s+/g, '');
+      if (/^(หยุด|เลิก|พอแล้ว|พอ|จบ|ปิด|stop)/i.test(t)) { this.busy = false; return this.stop('หยุดคุยแล้ว'); }
+      if (/(พูดอีกครั้ง|พูดอีกที|ว่าไงนะ|อะไรนะ|พูดซ้ำ|ทวน)/.test(t) && this.last) {
+        this.status('กำลังพูดซ้ำ...');
+        return this.speakThen(this.last, () => { this.busy = false; this.listen(); });
+      }
+      this.status('กำลังคิด...');
+      this.beep(880);
+      const cam = Cameras.vision, v = $('#visionVideo');
+      const payload = { question: text, history: this.history.slice(-6) };
+      if (cam.stream && v.videoWidth) { const img = Live.frame(v); payload.image = img.data; payload.mimeType = img.mimeType; }
+      try {
+        const res = await api('vision.talk', payload, { silent: true });
+        if (!this.running) return;
+        this.last = res.answer;
+        this.history.push({ q: text, a: res.answer });
+        this.log('ai', res.answer);
+        $('#visionResult').textContent = res.answer;
+        announce(res.answer);
+        this.status('กำลังตอบ...');
+        this.speakThen(res.answer, () => { this.busy = false; this.lastActivity = Date.now(); this.listen(); });
+      } catch (e) {
+        this.busy = false;
+        if (e.code === 'NETWORK' || e.code === 'AI_RATE' || e.code === 'RATE_LIMIT') {
+          // ปัญหาชั่วคราว → บอกแล้วฟังต่อ
+          this.log('ai', e.message);
+          this.speakThen(e.message, () => this.listen());
+        } else {
+          this.stop('หยุดคุย: ' + e.message);
+        }
+      }
+    }
+  };
+
   function bindLive() {
+    $('#talkToggle').addEventListener('click', () => { if (Talk.running) Talk.stop(); else Talk.start(); });
+    $('#talkTapBtn').addEventListener('click', () => Talk.tapListen());
+    document.addEventListener('visibilitychange', () => { if (document.hidden && Talk.running) Talk.stop('หยุดคุยเพราะออกจากหน้าแอป'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Talk.running) Talk.stop(); });
     $('#liveToggle').addEventListener('click', () => { if (Live.running) Live.stop(); else Live.start(); });
     const syncTrigger = () => { $('#liveIntervalWrap').hidden = $('#liveTrigger').value !== 'interval'; };
     $('#liveTrigger').addEventListener('change', syncTrigger); syncTrigger();
