@@ -1981,16 +1981,16 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
           <div class="col-sm-6"><label class="form-label" for="setTtsLang">ภาษาเสียงอ่าน</label><select class="form-select" id="setTtsLang" name="ttsLang"><option value="th-TH">ไทย</option><option value="en-US">English</option></select></div>
           <div class="col-sm-6"><label class="form-label" for="setSttLang">ภาษาที่พูด (รับเสียง)</label><select class="form-select" id="setSttLang" name="sttLang"><option value="th-TH">ไทย</option><option value="en-US">English</option></select></div>
         </div>
-        <h2 class="card-lfa-title mt-2"><i class="bi bi-soundwave" aria-hidden="true"></i>เสียงที่ใช้ "คุยกับแอป" (AI EYE)</h2>
-        <fieldset class="mb-3"><legend class="visually-hidden">เสียงที่ใช้คุยกับแอป</legend>
+        <h2 class="card-lfa-title mt-2"><i class="bi bi-soundwave" aria-hidden="true"></i>เสียงของแอป (ใช้ทั้งระบบ)</h2>
+        <fieldset class="mb-3"><legend class="visually-hidden">เสียงที่ใช้ทั้งระบบ</legend>
           <div class="form-check mb-2"><input class="form-check-input" type="radio" id="setEngineApp" name="voiceEngine" value="app" checked>
-            <label class="form-check-label" for="setEngineApp"><b>เสียงของแอป</b> — ใช้เสียงอ่านของเครื่อง ผลวิเคราะห์ภาพละเอียดเหมือนปุ่ม "วิเคราะห์ภาพ" ใช้ได้ทุกที่</label></div>
+            <label class="form-check-label" for="setEngineApp"><b>เสียงของเครื่อง</b> — เสียงอ่านที่มากับโทรศัพท์/คอมพิวเตอร์ ตอบทันที ไม่ใช้โควตา ใช้ได้แม้เน็ตช้า</label></div>
           <div class="form-check"><input class="form-check-input" type="radio" id="setEngineGemini" name="voiceEngine" value="gemini">
-            <label class="form-check-label" for="setEngineGemini"><b>เสียง Gemini (คุยสด Gemini Live)</b> — เสียงธรรมชาติ ตอบเร็ว พูดแทรกได้ ดูภาพจากกล้องตลอด (ฟีเจอร์ทดลองของ Google)</label></div>
+            <label class="form-check-label" for="setEngineGemini"><b>เสียง Gemini</b> — เสียงธรรมชาติ ใช้อ่าน<b>ทุกอย่างในแอป</b> (ผลลัพธ์ การแจ้งเตือน ปุ่มอ่านหน้าจอ) และ "คุยกับแอป" ใน AI EYE จะเป็นการคุยสดกับ Gemini (Gemini Live)</label></div>
         </fieldset>
         <div class="mb-2" id="setLiveVoiceWrap"><label class="form-label" for="setLiveVoice">เสียงของ Gemini</label>
           <select class="form-select" id="setLiveVoice" name="liveVoice"></select></div>
-        <p class="small text-muted-lfa mb-3" id="setLiveNote">เสียง Gemini ต้องใช้อินเทอร์เน็ตที่เสถียร ใช้โควตา AI มากกว่าเสียงของแอป และเป็นบริการทดลอง (Preview) ของ Google ถ้าเชื่อมต่อไม่ได้ แอปจะบอกและสลับไปใช้เสียงของแอปให้อัตโนมัติ</p>
+        <p class="small text-muted-lfa mb-3" id="setLiveNote">เสียง Gemini ต้องใช้อินเทอร์เน็ต เริ่มพูดช้ากว่าเสียงเครื่องราว 1–3 วินาที และใช้โควตาเสียงอ่านรายวัน (ความเร็วเสียงอ่านด้านบนใช้กับเสียงเครื่องเท่านั้น) ถ้าเน็ตหลุดหรือโควตาหมด แอปจะบอกครั้งเดียวแล้วอ่านด้วยเสียงเครื่องแทนทันที · กด "ทดสอบเสียง" เพื่อฟังเสียงที่เลือกก่อนบันทึก</p>
         <div class="d-flex flex-wrap gap-2">
           <button type="button" class="btn btn-lfa-outline" id="setTtsTest"><i class="bi bi-play-circle me-1" aria-hidden="true"></i>ทดสอบเสียง</button>
           <button type="submit" class="btn btn-lfa"><i class="bi bi-save me-1" aria-hidden="true"></i>บันทึกการตั้งค่า</button>
@@ -2503,7 +2503,14 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       });
       return out;
     },
+    /** ใช้เสียง Gemini เมื่อผู้ใช้เลือกไว้ (ถ้าใช้ไม่ได้จะอ่านด้วยเสียงเครื่องแทนทันที) */
     speak(text, o) {
+      o = o || {};
+      if (!String(text || '').trim()) return;
+      if (!o.device && GTTS.enabled()) { if (o.interrupt !== false) this.stop(); GTTS.speak(text, o); return; }
+      this.deviceSpeak(text, o);
+    },
+    deviceSpeak(text, o) {
       o = o || {};
       if (!this.supported) { announce(text); return; }
       if (o.interrupt !== false) this.stop();
@@ -2517,8 +2524,13 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
         speechSynthesis.speak(u);
       });
     },
-    stop() { if (this.supported) speechSynthesis.cancel(); this.setSpeaking(false); },
+    stop() { GTTS.stop(); if (this.supported) speechSynthesis.cancel(); this.setSpeaking(false); },
+    /** กำลังพูดอยู่หรือไม่ (ทั้งเสียง Gemini และเสียงเครื่อง) */
+    isBusy() {
+      return GTTS.busy || (this.supported && (speechSynthesis.speaking || speechSynthesis.pending));
+    },
     pauseResume() {
+      if (GTTS.busy) return GTTS.pauseResume();
       if (!this.supported) return;
       if (speechSynthesis.paused) speechSynthesis.resume(); else speechSynthesis.pause();
     },
@@ -2527,6 +2539,137 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       const b = $('#topStopSpeak'); if (b) b.hidden = !v;
     }
   };
+  /* ---------- เสียงอ่านของ Gemini (เซิร์ฟเวอร์สร้างเสียง → เล่นด้วย Web Audio) ---------- */
+  const GTTS = {
+    ac: null, src: null, gen: 0, busy: false, cache: new Map(), pausedUntilMs: 0, noticed: false,
+    MAX_CHUNK: 200,
+    enabled() {
+      return !!(State.token && State.settings && State.settings.voiceEngine === 'gemini' &&
+        (window.AudioContext || window.webkitAudioContext) && Date.now() > this.pausedUntilMs);
+    },
+    /** iPhone/เบราว์เซอร์อนุญาตให้เปิดเสียงได้เฉพาะตอนผู้ใช้แตะ → เตรียมระบบเสียงไว้ตั้งแต่แตะครั้งแรก */
+    unlock() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!this.ac || this.ac.state === 'closed') this.ac = new AC();
+        if (this.ac.state === 'suspended' && !this.userPaused) this.ac.resume();
+      } catch (e) { /* ignore */ }
+    },
+    chunks(text) {
+      const out = [];
+      let cur = '';
+      TTS.chunks(text).forEach(p => {
+        if ((cur + ' ' + p).trim().length > this.MAX_CHUNK && cur) { out.push(cur); cur = p; }
+        else cur = (cur ? cur + ' ' : '') + p;
+      });
+      if (cur) out.push(cur);
+      return out;
+    },
+    async fetch(text, voice) {
+      const key = (voice || State.settings.liveVoice) + '|' + text;
+      if (this.cache.has(key)) return this.cache.get(key);
+      const res = await api('tts.speak', voice ? { text, voice } : { text }, { silent: true });
+      const pcm = this.decode(res.audio, res.mimeType);
+      if (text.length <= 80) {
+        this.cache.set(key, pcm);
+        if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
+      }
+      return pcm;
+    },
+    /** แปลง base64 → ตัวอย่างเสียง (รองรับ PCM ดิบ 24kHz และ WAV) */
+    decode(b64, mime) {
+      const bin = atob(b64);
+      let off = 0, rate = 24000;
+      const m = /rate=(\d+)/i.exec(mime || '');
+      if (m) rate = Number(m[1]);
+      if (bin.slice(0, 4) === 'RIFF') {
+        const u32 = (i) => (bin.charCodeAt(i) | (bin.charCodeAt(i + 1) << 8) | (bin.charCodeAt(i + 2) << 16) | (bin.charCodeAt(i + 3) << 24)) >>> 0;
+        rate = u32(24) || rate;
+        let i = 12;
+        while (i + 8 <= bin.length) {
+          const id = bin.slice(i, i + 4), size = u32(i + 4);
+          if (id === 'data') { off = i + 8; break; }
+          i += 8 + size + (size & 1);
+        }
+        if (!off) off = 44;
+      }
+      const n = (bin.length - off) >> 1;
+      const f = new Float32Array(Math.max(0, n));
+      for (let k = 0; k < n; k++) {
+        let v = bin.charCodeAt(off + 2 * k) | (bin.charCodeAt(off + 2 * k + 1) << 8);
+        if (v >= 32768) v -= 65536;
+        f[k] = v / 32768;
+      }
+      return { f, rate };
+    },
+    play(pcm, my) {
+      return new Promise((resolve) => {
+        if (my !== this.gen || !pcm.f.length) return resolve();
+        this.unlock();
+        const buf = this.ac.createBuffer(1, pcm.f.length, pcm.rate);
+        buf.getChannelData(0).set(pcm.f);
+        const src = this.ac.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ac.destination);
+        src.onended = () => { if (this.src === src) this.src = null; resolve(); };
+        this.src = src;
+        src.start();
+      });
+    },
+    async speak(text, o) {
+      o = o || {};
+      const my = ++this.gen;
+      this.unlock();
+      this.userPaused = false;
+      const parts = this.chunks(text);
+      if (!parts.length) return;
+      this.busy = true;
+      TTS.setSpeaking(true);
+      let next = this.fetch(parts[0], o.voice);
+      next.catch(() => {});
+      for (let i = 0; i < parts.length; i++) {
+        let pcm;
+        try { pcm = await next; } catch (e) {
+          if (my !== this.gen) return;
+          return this.fail(e, parts.slice(i).join(' '), o);
+        }
+        if (my !== this.gen) return;
+        if (i + 1 < parts.length) { next = this.fetch(parts[i + 1], o.voice); next.catch(() => {}); } // เตรียมท่อนถัดไประหว่างพูด
+        await this.play(pcm, my);
+        if (my !== this.gen) return;
+      }
+      this.busy = false;
+      TTS.setSpeaking(false);
+    },
+    /** ใช้เสียง Gemini ไม่ได้ → อ่านต่อด้วยเสียงเครื่องทันที (บอกผู้ใช้ครั้งเดียว) */
+    fail(e, rest, o) {
+      this.busy = false;
+      console.warn('เสียง Gemini ใช้ไม่ได้:', e && e.message);
+      // เน็ตหลุด/โควตาหมด/ตั้งค่าผิด → พักใช้เสียง Gemini 10 นาที ไม่ให้ทุกประโยคต้องรอแล้วล้มซ้ำ
+      if (e && e.code !== 'VALIDATION') this.pausedUntilMs = Date.now() + 10 * 60000;
+      let notice = '';
+      if (!this.noticed) {
+        this.noticed = true;
+        notice = 'ใช้เสียง Gemini ไม่ได้ตอนนี้ ' + (e && e.code === 'TTS_QUOTA' ? 'เพราะใช้ครบโควตาวันนี้แล้ว ' : '') + 'จึงอ่านด้วยเสียงของเครื่องแทน. ';
+        announce(notice + (e && e.message ? '(' + e.message + ')' : ''), true);
+      }
+      TTS.deviceSpeak(notice + rest, Object.assign({}, o, { interrupt: true }));
+    },
+    stop() {
+      this.gen++;
+      this.busy = false;
+      if (this.src) { try { this.src.onended = null; this.src.stop(); } catch (e) { /* ignore */ } this.src = null; }
+      if (this.ac && this.userPaused) { this.userPaused = false; try { this.ac.resume(); } catch (e) { /* ignore */ } }
+    },
+    pauseResume() {
+      if (!this.ac) return;
+      if (this.ac.state === 'running') { this.userPaused = true; this.ac.suspend(); }
+      else { this.userPaused = false; this.ac.resume(); }
+    }
+  };
+  ['pointerdown', 'keydown', 'touchend'].forEach(ev => document.addEventListener(ev, () => GTTS.unlock(), { capture: true, passive: true }));
+
   /** อ่านออกเสียงอัตโนมัติเมื่อผู้ใช้เปิด "อ่านผลลัพธ์อัตโนมัติ" */
   function autoSpeak(text) {
     announce(text);
@@ -3228,10 +3371,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       e.preventDefault();
       const d = formData(f);
       const r = await call('auth.saveSettings', d, { loading: 'กำลังบันทึก...' });
-      if (r) { State.settings = r.settings; applyPrefs(); TTS.init(); toast('บันทึกการตั้งค่าเรียบร้อย'); }
+      if (r) { State.settings = r.settings; GTTS.pausedUntilMs = 0; GTTS.noticed = false; applyPrefs(); TTS.init(); toast('บันทึกการตั้งค่าเรียบร้อย'); }
     });
     $('#setTtsTest').addEventListener('click', () => {
       const d = formData(f);
+      if (d.voiceEngine === 'gemini') {
+        GTTS.pausedUntilMs = 0; GTTS.noticed = false;
+        TTS.stop();
+        return GTTS.speak('สวัสดีค่ะ นี่คือเสียง Gemini ที่จะใช้อ่านทุกอย่างในแอป LIFE FOR ALL', { voice: d.liveVoice });
+      }
       TTS.speak(d.ttsLang === 'en-US' ? 'Hello, this is the reading voice test.' : 'สวัสดีค่ะ นี่คือเสียงอ่านของ LIFE FOR ALL', { rate: Number(d.ttsRate), lang: d.ttsLang });
     });
     $('#consentForm').addEventListener('submit', async (e) => {
@@ -3518,7 +3666,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       if (this.tapMode) return this.schedule(Math.min(60000, Math.max(1000, this.endAt - Date.now())));
       if (!cam.stream || !v.videoWidth) return this.stop('กล้องถูกปิด หยุดบรรยายแล้ว');
       // ไม่ส่งภาพใหม่ระหว่างรอคำตอบหรือระหว่างอ่านคำบรรยายก่อนหน้า
-      const speakingNow = TTS.supported && (speechSynthesis.speaking || speechSynthesis.pending);
+      const speakingNow = TTS.isBusy();
       if (TTS.speaking && !speakingNow) TTS.setSpeaking(false); // กันค้างเมื่อเบราว์เซอร์ไม่ส่งเหตุการณ์จบการอ่าน
       if (this.inFlight || speakingNow) return this.schedule(1500);
 
@@ -3619,11 +3767,11 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     /** พูดแล้วรอจนพูดจบจริง (ตรวจสถานะเบราว์เซอร์ ไม่พึ่งเหตุการณ์ onend อย่างเดียว) */
     speakThen(text, cb) {
       TTS.speak(text);
-      if (!TTS.supported) { setTimeout(cb, Math.min(8000, 800 + text.length * 60)); return; }
+      if (!TTS.supported && !GTTS.busy) { setTimeout(cb, Math.min(8000, 800 + text.length * 60)); return; }
       const t0 = Date.now();
       const poll = () => {
         if (!this.running) return;
-        const busy = speechSynthesis.speaking || speechSynthesis.pending;
+        const busy = TTS.isBusy();
         if (busy || Date.now() - t0 < 700) return setTimeout(poll, 300);
         TTS.setSpeaking(false);
         setTimeout(cb, 250); // เว้นช่วงสั้น ๆ ไม่ให้ไมค์ได้ยินเสียงท้ายประโยค
@@ -4064,11 +4212,11 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     /** ใช้เสียง Gemini ไม่ได้ → บอกตรง ๆ แล้วสลับไปใช้เสียงของแอป */
     fallback(why) {
       this.stop(null, true);
-      const msg = 'ใช้เสียง Gemini ไม่ได้: ' + why + ' — สลับไปใช้เสียงของแอปแทน';
+      const msg = 'คุยสดกับ Gemini ไม่ได้: ' + why + ' — สลับไปใช้โหมดคุยแบบถาม-ตอบแทน';
       $('#talkLog').hidden = false;
       $('#talkLog').insertAdjacentHTML('beforeend', `<div class="bubble ai"><span class="bubble-meta">ระบบ</span>${esc(msg)}</div>`);
       announce(msg, true);
-      Talk.start({ intro: 'ใช้เสียง Gemini ไม่ได้ ตอนนี้ใช้เสียงของแอปแทน' });
+      Talk.start({ intro: 'คุยสดกับ Gemini ไม่ได้ ตอนนี้ใช้โหมดคุยแบบถาม-ตอบแทน' });
     },
 
     stop(reason, silent) {
@@ -4096,7 +4244,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     const gem = GLive.enabled();
     $('#talkEngineInfo').innerHTML = gem
       ? '<i class="bi bi-soundwave me-1" aria-hidden="true"></i>ใช้ <b>เสียง Gemini (คุยสด)</b> — เปลี่ยนได้ที่ ตั้งค่า → การเข้าถึง'
-      : '<i class="bi bi-volume-up me-1" aria-hidden="true"></i>ใช้ <b>เสียงของแอป</b> — เปลี่ยนเป็นเสียง Gemini ได้ที่ ตั้งค่า → การเข้าถึง';
+      : '<i class="bi bi-volume-up me-1" aria-hidden="true"></i>ใช้ <b>เสียงของเครื่อง</b> — เปลี่ยนเป็นเสียง Gemini ได้ที่ ตั้งค่า → การเข้าถึง';
     $('#talkDuplexWrap').hidden = !gem;
   }
 
