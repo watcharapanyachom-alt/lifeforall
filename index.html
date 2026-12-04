@@ -2858,7 +2858,20 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   /** กล้องที่ใช้ซ้ำได้: prefix = 'vision' | 'shop' */
   function Camera(prefix) {
     const el = (s) => $('#' + prefix + s);
-    const cam = { stream: null, image: null };
+    const cam = { stream: null, image: null, facing: store.lget('lfa_cam_' + prefix, 'environment') === 'user' ? 'user' : 'environment' };
+    // ปุ่มสลับกล้องหน้า/หลัง (สร้างให้ทุกกล้องในแอป แสดงเมื่อกล้องเปิดอยู่)
+    const flipBtn = document.createElement('button');
+    flipBtn.type = 'button';
+    flipBtn.className = 'btn btn-lfa-outline';
+    flipBtn.id = prefix + 'CamFlip';
+    flipBtn.hidden = true;
+    const flipLabel = () => {
+      const toFront = cam.facing === 'environment';
+      flipBtn.innerHTML = '<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>' + (toFront ? 'สลับเป็นกล้องหน้า' : 'สลับเป็นกล้องหลัง');
+      flipBtn.setAttribute('aria-label', 'ตอนนี้ใช้กล้อง' + (toFront ? 'หลัง' : 'หน้า') + ' กดเพื่อ' + (toFront ? 'สลับเป็นกล้องหน้า' : 'สลับเป็นกล้องหลัง'));
+    };
+    flipLabel();
+    if (el('CamOpen')) el('CamOpen').insertAdjacentElement('afterend', flipBtn);
     const showImage = (img) => {
       cam.image = img;
       el('Preview').src = img.dataUrl; el('Preview').hidden = false;
@@ -2868,6 +2881,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     cam.stop = () => {
       if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
       cam.stream = null;
+      flipBtn.hidden = true;
       el('Capture').disabled = true;
       el('Video').hidden = true;
       if (!cam.image) el('Placeholder').hidden = false;
@@ -2883,9 +2897,11 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       }
       try {
         cam.stop();
-        cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cam.facing }, width: { ideal: 1280 } }, audio: false });
         const v = el('Video');
         v.srcObject = cam.stream; v.hidden = false; await v.play();
+        v.style.transform = cam.facing === 'user' ? 'scaleX(-1)' : ''; // กล้องหน้าแสดงแบบกระจกให้ดูเป็นธรรมชาติ (ภาพที่ส่งให้ AI ไม่กลับด้าน)
+        flipBtn.hidden = false; flipLabel();
         el('Preview').hidden = true; el('Placeholder').hidden = true;
         el('Capture').disabled = false; el('Capture').focus();
         announce('เปิดกล้องแล้ว หันกล้องไปยังสิ่งที่ต้องการ แล้วกดถ่ายภาพ');
@@ -2916,6 +2932,23 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       cam.stop();
     };
     el('CamOpen').addEventListener('click', () => cam.open());
+    cam.flip = async () => {
+      cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+      store.lset('lfa_cam_' + prefix, cam.facing);
+      flipLabel();
+      if (cam.stream) {
+        await cam.open({ noFallback: true });
+        if (!cam.stream) { // เครื่องไม่มีกล้องอีกด้าน → กลับไปใช้กล้องเดิม
+          cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+          store.lset('lfa_cam_' + prefix, cam.facing);
+          await cam.open({ noFallback: true });
+          announce('อุปกรณ์นี้สลับกล้องไม่ได้', true);
+          return;
+        }
+      }
+      announce(cam.facing === 'user' ? 'ใช้กล้องหน้าแล้ว' : 'ใช้กล้องหลังแล้ว', true);
+    };
+    flipBtn.addEventListener('click', cam.flip);
     el('Capture').addEventListener('click', cam.capture);
     el('UploadBtn').addEventListener('click', async () => { if (await ensureConsent('camera')) el('File').click(); });
     el('File').addEventListener('change', async (e) => {
@@ -3985,6 +4018,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
         return;
       }
       if (!this.running) return;
+      await this.makeOutput();
       const cam = Cameras.vision;
       if (!cam.stream) await cam.open({ noFallback: true });
       try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { this.wakeLock = null; }
@@ -4112,28 +4146,46 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       }
     },
 
-    /* ---------- เสียงออก: PCM16 24kHz ---------- */
+    /* ---------- เสียงออก: PCM16 24kHz ----------
+     * iPhone เปลี่ยนโหมดเสียงของเครื่องเมื่อเริ่มใช้ไมค์ ถ้าเล่นเสียงผ่านระบบเสียงเดิมจะแตก/สะดุด
+     * จึงสร้างระบบเสียงสำหรับเล่นใหม่หลังเปิดไมค์ ที่อัตรา 24kHz ตรงกับเสียงของ Gemini (ไม่ต้องแปลงอัตรา)
+     * และมีบัฟเฟอร์กันกระตุก: รอเสียงสะสม ~0.2 วินาทีก่อนเริ่มพูดแต่ละช่วง */
+    async makeOutput() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      let out = null;
+      try { out = new AC({ sampleRate: 24000 }); } catch (e) { try { out = new AC(); } catch (e2) { out = null; } }
+      if (out) {
+        try { await Promise.race([out.resume(), new Promise(r => setTimeout(r, 500))]); } catch (e) { /* ignore */ }
+        if (out.state !== 'running') { try { out.close(); } catch (e) { /* ignore */ } out = null; }
+      }
+      this.out = out || this.ac; // เปิดใหม่ไม่ได้ → ใช้ระบบเสียงที่สร้างตอนแตะปุ่ม
+      this.outGain = this.out.createGain();
+      this.outGain.gain.value = 1;
+      this.outGain.connect(this.out.destination);
+    },
     play(b64) {
       try {
+        const ctx = this.out || this.ac;
         const bin = atob(b64);
         const n = bin.length >> 1;
         if (!n) return;
-        const buf = this.ac.createBuffer(1, n, 24000);
+        const buf = ctx.createBuffer(1, n, 24000);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < n; i++) {
           let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
           if (v >= 32768) v -= 65536;
           ch[i] = v / 32768;
         }
-        const src = this.ac.createBufferSource();
+        const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(this.ac.destination);
-        const t = Math.max(this.ac.currentTime + 0.04, this.nextT);
+        src.connect(this.outGain || ctx.destination);
+        // ถ้าคิวเสียงว่าง (เพิ่งเริ่มพูด หรือเน็ตช้าจนเสียงขาด) เว้น 0.2 วินาทีให้เสียงก้อนถัดไปมาทัน แทนการเล่นทีละนิดจนสะดุด
+        const t = this.nextT > ctx.currentTime + 0.01 ? this.nextT : ctx.currentTime + 0.2;
         src.start(t);
         this.nextT = t + buf.duration;
         this.sources.push(src);
         src.onended = () => { const i = this.sources.indexOf(src); if (i > -1) this.sources.splice(i, 1); };
-        this.speakingUntil = performance.now() + (this.nextT - this.ac.currentTime) * 1000;
+        this.speakingUntil = performance.now() + (this.nextT - ctx.currentTime) * 1000;
         this.status('🔊 Gemini กำลังพูด...' + (this.duplex() ? ' (พูดแทรกได้)' : ''));
         clearTimeout(this.doneTimer);
         this.doneTimer = setTimeout(() => { if (this.running) this.status('🎙 กำลังฟัง... พูดได้เลย'); },
@@ -4232,6 +4284,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       try { if (this.micSrc) this.micSrc.disconnect(); if (this.micNode) this.micNode.disconnect(); if (this.sink) this.sink.disconnect(); } catch (e) { /* ignore */ }
       this.micSrc = this.micNode = this.sink = null;
       if (this.mic) { this.mic.getTracks().forEach(t => t.stop()); this.mic = null; }
+      if (this.out && this.out !== this.ac) { try { this.out.close(); } catch (e) { /* ignore */ } }
+      this.out = null; this.outGain = null;
       if (this.wakeLock) { try { this.wakeLock.release(); } catch (e) { /* ignore */ } this.wakeLock = null; }
       this.setButton(false);
       if (!wasRunning && !reason) return;
