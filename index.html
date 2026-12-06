@@ -2311,12 +2311,12 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     if (!iso) return '';
     const d = new Date(iso);
     if (isNaN(d)) return String(iso);
-    return d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+    return d.toLocaleString(siteLocale(), { dateStyle: 'medium', timeStyle: 'short' });
   };
   const fmtDate = (ymd) => {
     if (!ymd) return '';
     const d = new Date(String(ymd).length === 10 ? ymd + 'T00:00:00' : ymd);
-    return isNaN(d) ? String(ymd) : d.toLocaleDateString('th-TH', { dateStyle: 'medium' });
+    return isNaN(d) ? String(ymd) : d.toLocaleDateString(siteLocale(), { dateStyle: 'medium' });
   };
   const todayStr = () => {
     const d = new Date();
@@ -3012,7 +3012,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     opts = opts || {};
     const sec = $('#view-' + name);
     if (!sec) return;
-    if (name === 'admin' && !(State.user && State.user.role === 'admin')) return;
+    if (name === 'admin' && !isLegacyAdmin()) return;
+    if (isFeatureOff(name) && !isStaffUser()) { toast('ฟังก์ชันนี้ถูกปิดใช้งานชั่วคราวโดยผู้ดูแลระบบ', 'info'); return; }
     if (State.view && State.view !== name && ViewLeave[State.view]) ViewLeave[State.view]();
     $$('.view').forEach(v => v.classList.toggle('active', v === sec));
     $$('[data-view]').forEach(b => {
@@ -3021,7 +3022,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
       }
     });
     State.view = name;
-    document.title = (sec.dataset.title || 'LIFE FOR ALL') + ' — LIFE FOR ALL';
+    document.title = (sec.dataset.title || siteName()) + ' — ' + siteName();
     closeSidebar();
     window.scrollTo(0, 0);
     const h1 = $('h1', sec);
@@ -3126,7 +3127,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     const sec = section === 'register' ? $('#registerSection') : $('#loginSection');
     // ย้ายโฟกัสเฉพาะเมื่อผู้ใช้ยังไม่ได้เริ่มกรอกในฟอร์มนี้ (กันข้อความไปลงผิดช่อง)
     setTimeout(() => { if (f && !sec.contains(document.activeElement)) f.focus(); }, 50);
-    document.title = (section === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ') + ' — LIFE FOR ALL';
+    applySiteConfig();
+    document.title = (section === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ') + ' — ' + siteName();
   }
 
   function bindAuth() {
@@ -3196,8 +3198,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
     $('#authScreen').hidden = true;
     $('#appShell').hidden = false;
     renderUserInfo();
+    applySiteConfig();
     showView('home');
     startPollers();
+    refreshSiteConfig();
     const hello = (isNew ? 'ยินดีต้อนรับสู่ LIFE FOR ALL คุณ' : 'สวัสดี คุณ') + firstName();
     toast(hello);
     if (State.settings && State.settings.ttsEnabled) TTS.speak(hello + ' กด Alt R เพื่อให้อ่านหน้าจอ หรือแตะปุ่มลำโพงด้านบน');
@@ -3210,7 +3214,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   function renderUserInfo() {
     $('#sideUserName').textContent = State.user.fullName;
     $('#sideUserTypes').textContent = typeLabels(State.user.disabilityTypes).join(', ');
-    $('#navAdminGroup').hidden = State.user.role !== 'admin';
+    $('#navAdminGroup').hidden = !isLegacyAdmin();
   }
 
   function handleAuthExpired(msg) {
@@ -5771,6 +5775,227 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   TabHooks['adm:system'] = admSystem;
   ViewInit.admin = () => activateTab('adm:' + (currentTab('adm') || 'overview'));
 
+  /* ======================= SITE CONFIG จากระบบหลังบ้าน (admin.html) ======================= */
+  /* ชื่อระบบ โลโก้ สี เมนู เปิด/ปิดฟังก์ชัน Banner ประกาศ ข่าวสาร SEO โหมดปิดปรับปรุง — ตั้งค่าได้ที่หลังบ้าน */
+  const STAFF_ROLES = ['viewer', 'editor', 'admin', 'superadmin'];
+  function isStaffUser() { return !!(State.user && (State.user.isStaff || STAFF_ROLES.includes(State.user.role))); }
+  function isLegacyAdmin() { return !!(State.user && (State.user.role === 'admin' || State.user.role === 'superadmin')); }
+  function siteCfg() { return CFG.site || {}; }
+  function siteName() { return siteCfg().appName || CFG.appName || 'LIFE FOR ALL'; }
+  function isFeatureOff(view) { return (CFG.modules || []).some((m) => m.view === view && !m.enabled); }
+  function siteLocale() { return siteCfg().dateLocale || 'th-TH'; }
+
+  function richText(text) {
+    const lines = esc(text || '').split(/\r?\n/);
+    let html = '', inList = false;
+    const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" loading="lazy" style="max-width:100%;border-radius:12px">')
+      .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/(^|\s)(https:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    lines.forEach((l) => {
+      if (/^\s*[-*]\s+/.test(l)) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(l.replace(/^\s*[-*]\s+/, '')) + '</li>'; return; }
+      if (inList) { html += '</ul>'; inList = false; }
+      if (/^##\s+/.test(l)) html += '<h3 class="h5 fw-bold mt-3">' + inline(l.replace(/^##\s+/, '')) + '</h3>';
+      else if (l.trim()) html += '<p>' + inline(l) + '</p>';
+    });
+    if (inList) html += '</ul>';
+    return html;
+  }
+
+  function applySiteConfig() {
+    const s = siteCfg();
+    const name = siteName();
+    const staff = isStaffUser();
+
+    // ชื่อระบบ
+    $$('.topbar .brand span').forEach((el) => { el.textContent = name; });
+    const brand = $('.topbar .brand'); if (brand) brand.setAttribute('aria-label', name + ' หน้าแรก');
+    $$('#authScreen h1').forEach((el) => { el.textContent = name; });
+    if (s.appNameTh) { const p = $('#authScreen .text-muted-lfa.mb-0'); if (p) p.textContent = s.appNameTh; }
+    if (s.loginWelcome) { const p = $('#authScreen p.fs-4'); if (p) p.textContent = s.loginWelcome; }
+    if (s.tagline) { const p = $('#view-home .welcome-banner p.opacity-90'); if (p) p.textContent = s.tagline; }
+
+    // โลโก้ + Favicon
+    if (s.logoUrl) {
+      const img = `<img src="${esc(s.logoUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`;
+      $$('#authScreen .brand-mark').forEach((el) => { el.innerHTML = img; el.style.overflow = 'hidden'; el.style.padding = '0'; });
+      const bi = $('.topbar .brand i');
+      if (bi) { const sp = document.createElement('span'); sp.setAttribute('aria-hidden', 'true'); sp.style.cssText = 'width:40px;height:40px;border-radius:12px;overflow:hidden;display:inline-flex;flex-shrink:0'; sp.innerHTML = img; bi.replaceWith(sp); }
+    }
+    if (s.faviconUrl) {
+      let l = document.querySelector('link[rel="icon"]');
+      if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); }
+      l.href = s.faviconUrl;
+    }
+
+    // สีของระบบ (ไม่ทับโหมดสีตัดกันสูงสำหรับผู้มีสายตาเลือนราง)
+    const p = s.colorPrimary, c2 = s.colorSecondary, c3 = s.colorAccent;
+    let st = document.getElementById('siteThemeStyle');
+    if (!st) { st = document.createElement('style'); st.id = 'siteThemeStyle'; document.head.appendChild(st); }
+    const isHex = (x) => /^#[0-9a-fA-F]{6}$/.test(String(x || ''));
+    if (isHex(p) && isHex(c2) && isHex(c3) && (p + c2 + c3).toLowerCase() !== '#5b21b6#4338ca#0e7490') {
+      st.textContent = `:root:not([data-contrast="high"]){--lfa-purple:${p};--lfa-violet:${p};--lfa-blue:${c2};--lfa-cyan:${c3};--grad:linear-gradient(135deg,${p} 0%,${c2} 45%,${c3} 100%);}`;
+      const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', p);
+    } else st.textContent = '';
+
+    // ธีมเริ่มต้น (เฉพาะผู้ที่ยังไม่เคยตั้งค่าเอง)
+    if ((s.defaultTheme === 'light' || s.defaultTheme === 'dark') && !State.settings && store.lget('lfa_prefs', null) === null) {
+      document.documentElement.setAttribute('data-theme', s.defaultTheme);
+    }
+
+    // ปุ่ม SOS ลอย / แถบเมนูล่าง
+    $$('.sos-fab').forEach((el) => { el.style.display = s.showSosFab === false || isFeatureOff('sos') ? 'none' : ''; });
+    $$('.bottom-nav').forEach((el) => { el.style.display = s.showBottomNav === false ? 'none' : ''; });
+
+    // เมนู: เปิด/ปิด ชื่อ ลำดับ
+    const mods = CFG.modules || [];
+    mods.forEach((m) => {
+      const hide = !m.enabled && !staff;
+      $$(`.nav-btn[data-view="${m.view}"], .bn-btn[data-view="${m.view}"]`).forEach((b) => {
+        const li = b.closest('li') || b;
+        li.hidden = hide;
+        if (b.classList.contains('nav-btn')) {
+          const icon = b.querySelector('i');
+          b.textContent = '';
+          if (icon) b.appendChild(icon);
+          b.appendChild(document.createTextNode(m.label + (!m.enabled && staff ? ' (ปิดอยู่)' : '')));
+        }
+      });
+      $$(`#view-home .menu-card[data-view="${m.view}"]`).forEach((card) => { card.hidden = hide || m.showHome === false; card.style.order = String(m.order || 0); });
+    });
+    const grid = $('#view-home .menu-card') ? $('#view-home .menu-card').parentElement : null;
+    if (grid && mods.length) { grid.style.display = grid.style.display || ''; Array.from(grid.children).sort((a, b) => (Number(a.style.order) || 99) - (Number(b.style.order) || 99)).forEach((el) => grid.appendChild(el)); }
+
+    // ประกาศ
+    renderAnnouncements();
+    // Banner + ข่าวสารหน้าแรก
+    renderBanners();
+    if (State.user) loadHomeContents();
+
+    // ข้อความท้ายเมนู / ติดต่อ
+    let foot = $('#siteFooterInfo');
+    const footTxt = [s.footerText, s.supportPhone ? 'โทร ' + s.supportPhone : '', s.supportEmail].filter(Boolean).join(' · ');
+    if (footTxt) {
+      if (!foot) { foot = document.createElement('p'); foot.id = 'siteFooterInfo'; foot.className = 'small text-muted-lfa px-3 mt-2 mb-0'; const sb = $('#sidebar'); if (sb) sb.appendChild(foot); }
+      foot.textContent = footTxt;
+    } else if (foot) foot.remove();
+
+    // ลิงก์หลังบ้านเต็มรูปแบบ (เฉพาะเจ้าหน้าที่ บนเว็บภายนอก)
+    const navAdm = $('#navAdminGroup');
+    if (navAdm) {
+      navAdm.hidden = !isLegacyAdmin();
+      let full = $('#navAdminFull');
+      if (staff && typeof EXTERNAL_MODE !== 'undefined' && EXTERNAL_MODE) {
+        if (!full) { full = document.createElement('li'); full.id = 'navAdminFull'; full.innerHTML = '<a class="nav-btn" href="admin.html" target="_blank" rel="noopener"><i class="bi bi-speedometer2" aria-hidden="true"></i>หลังบ้านเต็มรูปแบบ</a>'; navAdm.after(full); }
+        full.hidden = false;
+      } else if (full) full.hidden = true;
+    }
+
+    // โหมดปิดปรับปรุง
+    let mt = $('#siteMaintenance');
+    if (CFG.maintenance && !staff) {
+      if (!mt) { mt = document.createElement('div'); mt.id = 'siteMaintenance'; mt.setAttribute('role', 'alert'); mt.style.cssText = 'position:sticky;top:0;z-index:2000;background:#b45309;color:#fff;padding:12px 16px;font-weight:700;text-align:center;font-size:1.05rem'; document.body.prepend(mt); }
+      mt.textContent = '🛠 ' + (s.maintenanceMessage || 'ระบบกำลังปิดปรับปรุงชั่วคราว');
+    } else if (mt) mt.remove();
+
+    // SEO
+    const setMeta = (attr, key, val) => {
+      if (!val) return;
+      let m = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!m) { m = document.createElement('meta'); m.setAttribute(attr, key); document.head.appendChild(m); }
+      m.setAttribute('content', val);
+    };
+    setMeta('name', 'description', s.seoDescription);
+    setMeta('name', 'keywords', s.seoKeywords);
+    setMeta('property', 'og:title', s.seoTitle || name);
+    setMeta('property', 'og:description', s.seoDescription);
+    setMeta('property', 'og:image', s.ogImage);
+    if (!State.user) document.title = (s.seoTitle || (name + (s.appNameTh ? ' — ' + s.appNameTh : '')));
+  }
+
+  function renderAnnouncements() {
+    const list = (CFG.announcements || []).filter((a) => a.audience === 'all' || (a.audience === 'users' && State.user) || (a.audience === 'staff' && isStaffUser()));
+    let box = $('#siteAnnouncements');
+    if (!box) { box = document.createElement('div'); box.id = 'siteAnnouncements'; box.setAttribute('aria-live', 'polite'); box.style.cssText = 'position:relative;z-index:1500'; document.body.prepend(box); }
+    const dismissed = store.get('lfa_ann_dismissed', []);
+    const colors = { info: ['#1d4ed8', '#fff'], success: ['#047857', '#fff'], warning: ['#fbbf24', '#1e1b4b'], danger: ['#b91c1c', '#fff'] };
+    box.innerHTML = list.filter((a) => !dismissed.includes(a.id)).map((a) => {
+      const c = colors[a.level] || colors.info;
+      return `<div role="status" style="background:${c[0]};color:${c[1]};padding:10px 16px;display:flex;gap:10px;align-items:center;font-weight:600"><i class="bi bi-megaphone-fill" aria-hidden="true"></i><span style="flex:1">${esc(a.text)}</span><button type="button" class="btn btn-sm" style="color:inherit;border:1px solid currentColor" data-ann-x="${esc(a.id)}" aria-label="ปิดประกาศ">ปิด</button></div>`;
+    }).join('');
+    $$('[data-ann-x]', box).forEach((b) => { b.onclick = () => { const d = store.get('lfa_ann_dismissed', []); d.push(b.dataset.annX); store.set('lfa_ann_dismissed', d); renderAnnouncements(); }; });
+  }
+
+  function renderBanners() {
+    const home = $('#view-home'); if (!home) return;
+    let box = $('#siteBanners');
+    const list = CFG.banners || [];
+    if (!list.length) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'siteBanners'; box.className = 'mb-4 d-grid gap-3'; const wb = $('.welcome-banner', home); if (wb) wb.after(box); else home.prepend(box); }
+    const grads = { purple: 'linear-gradient(135deg,#5b21b6,#4338ca)', blue: 'linear-gradient(135deg,#1d4ed8,#0e7490)', green: 'linear-gradient(135deg,#047857,#0f766e)', orange: 'linear-gradient(135deg,#c2410c,#b45309)', red: 'linear-gradient(135deg,#b91c1c,#be185d)', dark: 'linear-gradient(135deg,#1e1b4b,#334155)' };
+    box.innerHTML = list.map((b, i) => {
+      const link = b.linkView || b.linkUrl;
+      const inner = `${b.imageUrl ? `<img src="${esc(b.imageUrl)}" alt="" style="width:110px;height:84px;object-fit:cover;border-radius:14px;flex-shrink:0">` : ''}<span style="flex:1;min-width:0"><span class="d-block fw-bold fs-5">${esc(b.title)}</span>${b.text ? `<span class="d-block opacity-90">${esc(b.text)}</span>` : ''}</span>${link ? '<i class="bi bi-chevron-right fs-4" aria-hidden="true"></i>' : ''}`;
+      const style = `background:${grads[b.theme] || grads.purple};color:#fff;border-radius:20px;padding:16px 18px;display:flex;gap:14px;align-items:center;text-align:left;border:0;width:100%;text-decoration:none`;
+      return link ? `<button type="button" class="site-banner" data-bi="${i}" style="${style}">${inner}</button>` : `<div class="site-banner" style="${style}">${inner}</div>`;
+    }).join('');
+    $$('[data-bi]', box).forEach((el) => {
+      el.onclick = () => {
+        const b = list[Number(el.dataset.bi)];
+        if (b.linkView === 'contents') openContentsList();
+        else if (b.linkView) showView(b.linkView);
+        else if (/^https:\/\//.test(b.linkUrl)) window.open(b.linkUrl, '_blank', 'noopener');
+      };
+    });
+  }
+
+  let contentsCache = null;
+  async function loadHomeContents() {
+    const s = siteCfg();
+    const home = $('#view-home'); if (!home) return;
+    let box = $('#siteContents');
+    if (s.homeShowContents === false) { if (box) box.remove(); return; }
+    const r = await call('site.contents', { limit: 6 }, { quiet: true, silent: true });
+    if (!r || !r.items || !r.items.length) { if (box) box.remove(); return; }
+    contentsCache = r;
+    if (!box) { box = document.createElement('section'); box.id = 'siteContents'; box.className = 'mt-4'; box.setAttribute('aria-labelledby', 'siteContentsTitle'); home.appendChild(box); }
+    box.innerHTML = `<div class="d-flex align-items-center mb-3"><h2 class="h4 fw-bold mb-0" id="siteContentsTitle"><i class="bi bi-newspaper me-2" aria-hidden="true"></i>${esc(s.contentsTitle || 'ข่าวสารและบทความ')}</h2><button type="button" class="btn btn-lfa-outline ms-auto" id="siteContentsAll">ดูทั้งหมด</button></div>
+      <div class="row g-3">${r.items.map((c) => `<div class="col-md-6 col-xl-4"><button type="button" class="menu-card w-100 h-100 text-start" data-ct="${esc(c.id)}" style="display:block;padding:0;overflow:hidden">
+        ${c.coverUrl ? `<img src="${esc(c.coverUrl)}" alt="" loading="lazy" style="width:100%;height:150px;object-fit:cover">` : ''}
+        <span class="d-block p-3"><span class="d-block small text-muted-lfa mb-1">${c.pinned ? '📌 ' : ''}${esc(c.category || '')} · ${esc(fmtDate(c.publishAt))}</span><span class="menu-title d-block">${esc(c.title)}</span>${c.excerpt ? `<span class="menu-desc d-block">${esc(c.excerpt)}</span>` : ''}</span></button></div>`).join('')}</div>`;
+    $$('[data-ct]', box).forEach((b) => { b.onclick = () => openContent(b.dataset.ct); });
+    $('#siteContentsAll', box).onclick = openContentsList;
+  }
+  async function openContent(id) {
+    const r = await call('site.contents', { id }, { loading: 'กำลังเปิดเนื้อหา...' });
+    if (!r || !r.item) return;
+    const c = r.item;
+    Dlg.fire({
+      title: esc(c.title), width: 820, showCloseButton: true, confirmButtonText: 'ปิด',
+      html: `<div style="text-align:left;font-size:1.05rem;line-height:1.8">${c.coverUrl ? `<img src="${esc(c.coverUrl)}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:16px" class="mb-3">` : ''}
+        <div class="small text-muted-lfa mb-2">${esc(c.category || '')} · ${esc(fmtDate(c.publishAt))}</div>${c.excerpt ? `<p class="fw-semibold">${esc(c.excerpt)}</p>` : ''}${richText(c.body)}
+        ${(c.attachments || []).length ? `<h3 class="h6 fw-bold mt-3">ไฟล์แนบ</h3><ul>${c.attachments.map((a) => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.name)}</a></li>`).join('')}</ul>` : ''}
+        <button type="button" class="btn btn-lfa-outline mt-2" id="ctSpeak"><i class="bi bi-volume-up me-1" aria-hidden="true"></i>อ่านออกเสียง</button></div>`,
+      didOpen: (el) => { const b = el.querySelector('#ctSpeak'); if (b) b.onclick = () => TTS.speak(c.title + '. ' + (c.excerpt || '') + '. ' + String(c.body || '').replace(/[#*\[\]()!]/g, ' ')); }
+    });
+  }
+  async function openContentsList() {
+    const r = await call('site.contents', { limit: 100 }, { loading: 'กำลังโหลดข่าวสาร...' });
+    if (!r) return;
+    Dlg.fire({
+      title: esc(siteCfg().contentsTitle || 'ข่าวสารและบทความ'), width: 760, showCloseButton: true, confirmButtonText: 'ปิด',
+      html: r.items.length ? `<div style="text-align:left" class="d-grid gap-2">${r.items.map((c) => `<button type="button" class="btn btn-lfa-outline text-start" data-ctl="${esc(c.id)}"><b>${esc(c.title)}</b><br><span class="small">${esc(c.category || '')} · ${esc(fmtDate(c.publishAt))}</span></button>`).join('')}</div>` : 'ยังไม่มีเนื้อหา',
+      didOpen: (el) => { el.querySelectorAll('[data-ctl]').forEach((b) => { b.onclick = () => openContent(b.dataset.ctl); }); }
+    });
+  }
+  async function refreshSiteConfig() {
+    try {
+      const c = await api('app.publicConfig', {}, { silent: true, quiet: true });
+      ['site', 'modules', 'banners', 'announcements', 'maintenance', 'services', 'emergencyNumbers', 'disabilityTypes'].forEach((k) => { if (c[k] !== undefined) CFG[k] = c[k]; });
+      applySiteConfig();
+    } catch (e) { /* ใช้ค่าเดิม */ }
+  }
+
   /* ======================= BOOT ======================= */
   async function boot() {
     applyPrefs();
@@ -5784,6 +6009,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
         CFG.connectError = e.message;
       }
     }
+    applySiteConfig();
+    if (CFG.dbReady) setInterval(() => { if (!document.hidden) refreshSiteConfig(); }, 300000);
     TTS.init();
     bindGlobalUI();
     bindMicButtons();
