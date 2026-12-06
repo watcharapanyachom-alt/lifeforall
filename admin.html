@@ -673,15 +673,152 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
 
   /* ======================= EXPORT / IMPORT ======================= */
   const loaded = {};
+  let printWin = null;
+  /** โหลดตัวสร้าง PDF ล่วงหน้าแบบเบื้องหลัง (true = พร้อม, false = โหลดไม่ได้) */
+  function preloadPdf() { if (S.pdfLib === undefined || S.pdfLib === null) { S.pdfLib = 'loading'; loadScript(PDF_URL).then(() => { S.pdfLib = true; }).catch(() => { S.pdfLib = false; }); } }
   function loadScript(src) {
     if (loaded[src]) return loaded[src];
     loaded[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { delete loaded[src]; rej(new Error('โหลดไลบรารีไม่สำเร็จ: ' + src)); }; document.head.appendChild(s); });
     return loaded[src];
   }
-  const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
   const PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
   const stamp = () => { const d = new Date(); return ymd(d) + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0'); };
   const cellText = (v) => (v === null || v === undefined) ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+  /* ======================= XLSX / CSV (ในตัว ไม่ต้องโหลดไลบรารีภายนอก) ======================= */
+  const XL = (() => {
+    const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const enc = new TextEncoder();
+    const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const colName = (i) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const colIndex = (ref) => { const m = /^([A-Z]+)/.exec(ref || ''); if (!m) return 0; let n = 0; for (const ch of m[1]) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+    function zip(files) {
+      const parts = [], central = []; let offset = 0;
+      files.forEach((f) => {
+        const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+        const h = new DataView(new ArrayBuffer(30));
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+        h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+        parts.push(new Uint8Array(h.buffer), name, data);
+        const c = new DataView(new ArrayBuffer(46));
+        c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+        c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
+        central.push(new Uint8Array(c.buffer), name);
+        offset += 30 + name.length + data.length;
+      });
+      const cdSize = central.reduce((a, b) => a + b.length, 0);
+      const e = new DataView(new ArrayBuffer(22));
+      e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+      return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+    /** sheets: [{ name, rows: [[...]] }] → Blob (.xlsx) แถวแรกเป็นหัวตาราง (ตัวหนา) */
+    function build(sheets) {
+      const used = {};
+      const safe = sheets.map((s, i) => {
+        let n = String(s.name || ('Sheet' + (i + 1))).replace(/[\[\]:*?\/\\]/g, '_').slice(0, 31) || ('Sheet' + (i + 1));
+        let k = n, j = 2; while (used[k.toLowerCase()]) { k = n.slice(0, 28) + '_' + j++; } used[k.toLowerCase()] = 1;
+        return { name: k, rows: s.rows };
+      });
+      const files = [];
+      files.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + safe.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' });
+      files.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+      files.push({ name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + safe.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' });
+      files.push({ name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + safe.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${safe.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` });
+      files.push({ name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE0E7FF"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
+      safe.forEach((s, i) => {
+        const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+          const ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+          if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}"${st}><v>${v}</v></c>`;
+          const t = cellText(v).slice(0, 32000);
+          return t === '' ? '' : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xmlEsc(t)}</t></is></c>`;
+        }).join('') + '</row>').join('');
+        files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${rows}</sheetData></worksheet>` });
+      });
+      return zip(files);
+    }
+    async function inflate(bytes) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('เบราว์เซอร์นี้อ่านไฟล์ .xlsx ไม่ได้ กรุณาบันทึกเป็น CSV (UTF-8) แล้วนำเข้าใหม่');
+      const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(s).arrayBuffer());
+    }
+    async function unzip(buf) {
+      const u = new Uint8Array(buf), dv = new DataView(buf), out = {};
+      let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+      if (e < 0) throw new Error('ไฟล์ .xlsx ไม่ถูกต้อง');
+      let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+      const dec = new TextDecoder();
+      for (let i = 0; i < n; i++) {
+        const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+        const name = dec.decode(u.subarray(p + 46, p + 46 + nl));
+        const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+        const raw = u.subarray(ds, ds + csize);
+        out[name] = { method, raw };
+        p += 46 + nl + xl + cl;
+      }
+      const read = async (name) => { const f = out[name]; if (!f) return null; return dec.decode(f.method === 0 ? f.raw : await inflate(f.raw)); };
+      return { names: Object.keys(out), read };
+    }
+    /** อ่าน .xlsx แผ่นแรก → [[...]] */
+    async function parse(buf) {
+      const z = await unzip(buf);
+      const P = new DOMParser();
+      const ss = [];
+      const sst = await z.read('xl/sharedStrings.xml');
+      if (sst) P.parseFromString(sst, 'application/xml').querySelectorAll('si').forEach((si) => ss.push(Array.from(si.getElementsByTagName('t')).map((t) => t.textContent).join('')));
+      let path = 'xl/worksheets/sheet1.xml';
+      const wb = await z.read('xl/workbook.xml'), rels = await z.read('xl/_rels/workbook.xml.rels');
+      if (wb && rels) {
+        const first = P.parseFromString(wb, 'application/xml').getElementsByTagName('sheet')[0];
+        const rid = first && (first.getAttribute('r:id') || first.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+        const rel = rid && Array.from(P.parseFromString(rels, 'application/xml').getElementsByTagName('Relationship')).find((r) => r.getAttribute('Id') === rid);
+        if (rel) { const t = rel.getAttribute('Target').replace(/^\/?xl\//, '').replace(/^\//, ''); path = 'xl/' + t; }
+      }
+      const xml = await z.read(path) || await z.read(z.names.find((x) => /^xl\/worksheets\/.*\.xml$/.test(x)));
+      if (!xml) throw new Error('ไม่พบแผ่นงานในไฟล์');
+      const rows = [];
+      Array.from(P.parseFromString(xml, 'application/xml').getElementsByTagName('row')).forEach((row) => {
+        const ri = Number(row.getAttribute('r') || rows.length + 1) - 1;
+        const arr = [];
+        Array.from(row.getElementsByTagName('c')).forEach((c, k) => {
+          const ci = c.getAttribute('r') ? colIndex(c.getAttribute('r')) : k;
+          const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+          let val = '';
+          if (t === 's') val = ss[Number(v && v.textContent)] || '';
+          else if (t === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map((x) => x.textContent).join('');
+          else if (t === 'b') val = v && v.textContent === '1' ? 'true' : 'false';
+          else val = v ? v.textContent : '';
+          arr[ci] = val;
+        });
+        rows[ri] = Array.from(arr, (x) => (x === undefined ? '' : x));
+      });
+      return Array.from(rows, (r) => r || []);
+    }
+    return { build, parse };
+  })();
+  /** แยก CSV (รองรับ "..." , บรรทัดใหม่ในเครื่องหมายคำพูด, BOM, ตัวคั่น , ; หรือ Tab) */
+  function parseCsv(text) {
+    text = String(text).replace(/^﻿/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const delim = [',', ';', '\t'].map((d) => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+  }
+  /** แถวแรก = หัวตาราง → [{คอลัมน์: ค่า}] */
+  function rowsToObjects(aoa) {
+    if (!aoa.length) return [];
+    const head = aoa[0].map((h) => String(h).trim());
+    return aoa.slice(1).filter((r) => r.some((c) => String(c).trim() !== '')).map((r) => { const o = {}; head.forEach((h, i) => { if (h) o[h] = r[i] === undefined ? '' : String(r[i]); }); return o; });
+  }
+
   function download(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -695,25 +832,31 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
       <tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td style="border:1px solid #bbb;padding:3px 4px;vertical-align:top;word-break:break-word">${esc(cellText(c.value ? c.value(r) : r[c.key]).slice(0, 400))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   /** format: csv | xlsx | pdf | print ; cols: [{key,label,value?}] */
-  async function exportRows(format, title, cols, rows, sub) {
-    const base = title.replace(/[\\/:*?"<>|]/g, '_') + '_' + stamp();
+  /** ชื่อไฟล์ใช้อักษรอังกฤษเท่านั้น (ชื่อไฟล์ภาษาไทยบางเบราว์เซอร์/ระบบปฏิบัติการบันทึกเป็น "download" ไม่มีนามสกุล) */
+  const fileSafe = (s, fb) => (String(s || '').replace(/[^A-Za-z0-9_\-]+/g, '_').replace(/^_+|_+$/g, '') || fb || 'LIFE_FOR_ALL_export');
+  async function exportRows(format, title, cols, rows, sub, fileBase) {
+    const base = fileSafe(fileBase, 'LIFE_FOR_ALL_export') + '_' + stamp();
     if (!rows.length) { toast('ไม่มีข้อมูลสำหรับส่งออก', 'warning'); return; }
     if (format === 'csv') {
       const q = (v) => '"' + cellText(v).replace(/"/g, '""') + '"';
       const csv = [cols.map((c) => q(c.label)).join(',')].concat(rows.map((r) => cols.map((c) => q(c.value ? c.value(r) : r[c.key])).join(','))).join('\r\n');
       download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), base + '.csv');
     } else if (format === 'xlsx') {
-      await loadScript(XLSX_URL);
-      const aoa = [cols.map((c) => c.label)].concat(rows.map((r) => cols.map((c) => cellText(c.value ? c.value(r) : r[c.key]).slice(0, 32000))));
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'ข้อมูล'.slice(0, 31));
-      XLSX.writeFile(wb, base + '.xlsx');
+      const aoa = [cols.map((c) => c.label)].concat(rows.map((r) => cols.map((c) => cellText(c.value ? c.value(r) : r[c.key]))));
+      download(XL.build([{ name: 'ข้อมูล', rows: aoa }]), base + '.xlsx');
     } else if (format === 'pdf') {
-      await loadScript(PDF_URL);
+      let ok = S.pdfLib === true;
+      if (!ok && !printWin) { try { await loadScript(PDF_URL); ok = true; S.pdfLib = true; } catch (e) { ok = false; } }
+      if (!ok) {
+        toast('โหลดตัวสร้าง PDF ไม่ได้ — เปิดหน้าพิมพ์แทน ให้เลือก "บันทึกเป็น PDF"', 'warning');
+        return exportRows('print', title, cols, rows, sub, fileBase);
+      }
       const div = document.createElement('div'); div.innerHTML = tableHtmlForPrint(title, cols, rows.slice(0, 3000), sub);
       await html2pdf().set({ margin: 8, filename: base + '.pdf', image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: cols.length > 6 ? 'landscape' : 'portrait' }, pagebreak: { mode: ['css', 'legacy'] } }).from(div).save();
     } else if (format === 'print') {
-      const w = window.open('', '_blank');
+      const w = printWin || window.open('', '_blank');
+      printWin = null;
+      if (w) w.document.open();
       if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาตป๊อปอัป', 'warning'); return; }
       w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"></head><body>${tableHtmlForPrint(title, cols, rows, sub)}<script>setTimeout(function(){window.print()},600)<\/script></body></html>`);
       w.document.close();
@@ -729,14 +872,31 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
   }
   function bindExport(root, id, fn) {
     const btn = $('#' + id, root); if (!btn) return;
-    $$('[data-export]', btn.parentElement).forEach((b) => { b.onclick = async () => { try { await fn(b.dataset.export); } catch (e) { toast(e.message, 'error'); } }; });
+    $$('[data-export]', btn.parentElement).forEach((b) => {
+      b.onclick = async () => {
+        const fmt = b.dataset.export;
+        // เปิดหน้าต่างพิมพ์ทันทีขณะยังอยู่ในจังหวะคลิก (ป้องกันเบราว์เซอร์บล็อกป๊อปอัปเมื่อดึงข้อมูลนาน)
+        let w = null;
+        if (fmt === 'print' || (fmt === 'pdf' && S.pdfLib !== true)) {
+          w = window.open('', '_blank');
+          if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">กำลังเตรียมข้อมูล...</p>');
+        }
+        printWin = w;
+        try { await fn(fmt); } catch (e) { toast(e.message, 'error'); }
+        finally { if (printWin && printWin === w) { try { w.close(); } catch (x) { /* */ } } printWin = null; }
+      };
+    });
   }
   async function readSpreadsheetFile(file) {
-    await loadScript(XLSX_URL);
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array', raw: false, codepage: 65001 });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    return XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+    const name = String(file.name || '').toLowerCase();
+    if (/\.(csv|txt|tsv)$/.test(name)) {
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) { try { text = new TextDecoder('windows-874').decode(buf); } catch (e) { /* */ } }
+      return rowsToObjects(parseCsv(text));
+    }
+    if (/\.xlsx$/.test(name)) return rowsToObjects(await XL.parse(await file.arrayBuffer()));
+    throw new Error('รองรับไฟล์ .xlsx และ .csv (ไฟล์ .xls รุ่นเก่า กรุณาบันทึกเป็น .xlsx ก่อน)');
   }
   function fileToBase64(file) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('อ่านไฟล์ไม่สำเร็จ')); r.readAsDataURL(file); });
@@ -919,6 +1079,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
     $('#sideTz').textContent = me.timezone;
     buildNav();
     startBell();
+    setTimeout(preloadPdf, 3000);
     if (!location.hash || location.hash === '#' || location.hash === '#/') location.hash = '#/dashboard';
     else route();
   }
@@ -958,7 +1119,11 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
       html += `<a class="side-link" href="#/${n.id}" data-nav="${n.id}"><i class="bi bi-${n.icon}" aria-hidden="true"></i><span>${esc(n.label)}</span>${n.badge ? `<span class="badge rounded-pill text-bg-danger" data-badge="${n.badge}" hidden></span>` : ''}</a>`;
     });
     $('#sideNav').innerHTML = html;
-    $$('#sideNav a').forEach((a) => a.addEventListener('click', closeSide));
+    $$('#sideNav a').forEach((a) => a.addEventListener('click', (e) => {
+      closeSide();
+      // คลิกเมนูเดิมซ้ำ = โหลดข้อมูลใหม่
+      if (location.hash === a.getAttribute('href')) { e.preventDefault(); route(); }
+    }));
   }
   function openSide() { $('#sidebar').classList.add('open'); $('#sideBackdrop').hidden = false; }
   function closeSide() { $('#sidebar').classList.remove('open'); $('#sideBackdrop').hidden = true; }
@@ -1143,7 +1308,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
         { key: 'roleLabel', label: 'บทบาท' }, { key: 'status', label: 'สถานะ', value: (u) => (STATUS_TH[u.status] || [u.status])[0] },
         { key: 'disabilityTypes', label: 'ประเภทผู้ใช้', value: (u) => typeLabels(u.disabilityTypes).join(', ') },
         { key: 'createdAt', label: 'สมัครเมื่อ', value: (u) => fmtDT(u.createdAt) }, { key: 'lastLoginAt', label: 'เข้าสู่ระบบล่าสุด', value: (u) => fmtDT(u.lastLoginAt) }
-      ], r.items, 'ทั้งหมด ' + r.items.length + ' รายการ');
+      ], r.items, 'ทั้งหมด ' + r.items.length + ' รายการ', 'users');
     });
     $$('[data-bulk]', main).forEach((b) => { b.onclick = () => bulkUsers(b.dataset.bulk, main); });
     reload();
@@ -1454,7 +1619,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
       if ($('#dImport', panel)) $('#dImport', panel).onclick = () => importDialog(r).then((ok) => ok && loadDataRows(panel));
       bindExport(panel, 'dExport', async (fmt) => {
         const x = await api('adm.data.export', { table: dataState.table, q: dataState.q, filters: dataState.filters, from: dataState.from, to: dataState.to, sort: dataState.sort, dir: dataState.dir });
-        await exportRows(fmt, x.label + ' (' + x.table + ')', x.columns.map((c) => ({ key: c, label: c })), x.items, x.truncated ? 'แสดง 20,000 แถวแรก' : 'ทั้งหมด ' + x.items.length + ' แถว');
+        await exportRows(fmt, x.label + ' (' + x.table + ')', x.columns.map((c) => ({ key: c, label: c })), x.items, x.truncated ? 'แสดง 20,000 แถวแรก' : 'ทั้งหมด ' + x.items.length + ' แถว', x.table);
       });
       const syncSel = () => { const n = dataState.selected.size; const s = $('#dSel', panel), d = $('#dDel', panel); if (s) { s.hidden = !n; s.textContent = 'เลือก ' + n; } if (d) d.hidden = !n; };
       if ($('#dDel', panel)) $('#dDel', panel).onclick = async () => {
@@ -1525,7 +1690,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
     if (r === 'del' && (await confirmDlg('ลบข้อมูล', 'ลบรายการนี้?', { danger: true })) && (await call('adm.data.delete', { table: meta.table, ids: [row[meta.key]] }, 'ลบแล้ว'))) loadDataRows(panel);
   }
   async function importDialog(meta) {
-    const file = await pickFile('.csv,.xlsx,.xls');
+    const file = await pickFile('.csv,.xlsx');
     if (!file) return false;
     let rows;
     try { rows = await readSpreadsheetFile(file); } catch (e) { toast(e.message, 'error'); return false; }
@@ -1563,14 +1728,12 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
   async function exportAllTables(tables) {
     if (!(await confirmDlg('ส่งออกทั้งฐานข้อมูล', `ส่งออกข้อมูล ${tables.length} ตารางเป็นไฟล์ Excel หนึ่งไฟล์ (ไม่รวมรหัสผ่าน) — อาจใช้เวลาสักครู่`))) return;
     try {
-      await loadScript(XLSX_URL);
-      const wb = XLSX.utils.book_new();
+      const sheets = [];
       for (const t of tables) {
         const x = await api('adm.data.export', { table: t.name });
-        const aoa = [x.columns].concat(x.items.map((r) => x.columns.map((c) => cellText(r[c]).slice(0, 32000))));
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), t.name.slice(0, 31));
+        sheets.push({ name: t.name, rows: [x.columns].concat(x.items.map((r) => x.columns.map((c) => cellText(r[c])))) });
       }
-      XLSX.writeFile(wb, 'LIFE_FOR_ALL_database_' + stamp() + '.xlsx');
+      download(XL.build(sheets), 'LIFE_FOR_ALL_database_' + stamp() + '.xlsx');
       toast('ส่งออกทั้งฐานข้อมูลเรียบร้อย', 'success');
     } catch (e) { toast(e.message, 'error'); }
   }
@@ -1954,14 +2117,16 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
     siteForm(body, fields, 'ข้อมูลเว็บไซต์และแบรนด์', '<p class="small text-muted">ชื่อ โลโก้ และสีจะแสดงในหน้าเข้าสู่ระบบ แถบด้านบน และแบนเนอร์หน้าแรกของระบบหลัก</p>',
       `<div class="card-x"><div class="card-h"><h2>ตัวอย่าง</h2></div><div class="card-b"><div class="preview-site" id="brandPrev"></div><p class="small text-muted mt-2">ระบบตรวจความคมชัดของสีกับตัวอักษรสีขาวให้อัตโนมัติ</p><div id="contrastInfo" class="small"></div></div></div>`);
     const upd = () => {
-      const f = $('#sfForm', body); if (!f) return;
+      const f = $('#sfForm', body), prevBox = $('#brandPrev', body);
+      if (!f || !prevBox) return;
       const v = readForm(f, fields);
       const lum = (hex) => { const c = hex.replace('#', '').match(/.{2}/g).map((x) => { const v2 = parseInt(x, 16) / 255; return v2 <= .03928 ? v2 / 12.92 : Math.pow((v2 + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
       const ratio = (hex) => { try { return (1.05) / (lum(hex) + .05); } catch (e) { return 0; } };
       $('#brandPrev', body).innerHTML = `<div class="bar" style="background:linear-gradient(135deg,${esc(v.colorPrimary)} 0%,${esc(v.colorSecondary)} 50%,${esc(v.colorAccent)} 100%)"><div class="lg">${v.logoUrl ? `<img src="${esc(v.logoUrl)}" alt="">` : '<i class="bi bi-heart-pulse-fill"></i>'}</div>${esc(v.appName || '')}</div><div class="p-3"><div class="fw-bold">${esc(v.tagline || '')}</div><div class="small text-muted">${esc(v.appNameTh || '')}</div><button class="btn btn-sm mt-2 text-white" style="background:${esc(v.colorPrimary)}">ปุ่มตัวอย่าง</button></div>`;
       $('#contrastInfo', body).innerHTML = ['colorPrimary', 'colorSecondary', 'colorAccent'].map((k) => { const r = ratio(v[k]); return `<div>${esc(fields.find((x) => x.name === k).label)}: ${r.toFixed(1)}:1 ${r >= 4.5 ? '<span class="text-success">ผ่าน WCAG AA</span>' : '<span class="text-danger">ต่ำกว่า 4.5:1 อ่านยาก</span>'}</div>`; }).join('');
     };
-    body.addEventListener('input', upd); body.addEventListener('change', upd); upd();
+    const sf = $('#sfForm', body);
+    sf.addEventListener('input', upd); sf.addEventListener('change', upd); upd();
     $$('[data-up]', body).forEach((b) => { b.onclick = async () => { const f = await pickFile('image/*'); if (!f) return; try { const m = await uploadMedia(f); body.querySelector(`[name="${b.dataset.up}"]`).value = m.url; upd(); toast('อัปโหลดแล้ว กด "บันทึก" เพื่อใช้งาน', 'success'); } catch (e) { toast(e.message, 'error'); } }; });
   }
   async function cfgMenus(body) {
@@ -2136,11 +2301,14 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
       $('#rpPrint', main).onclick = () => window.print();
       $('#rpPdf', main).onclick = async () => {
         try {
-          await loadScript(PDF_URL);
+          if (S.pdfLib !== true) {
+            if (S.pdfLib === false) { toast('โหลดตัวสร้าง PDF ไม่ได้ — เปิดหน้าพิมพ์แทน ให้เลือก "บันทึกเป็น PDF"', 'warning'); window.print(); return; }
+            try { await loadScript(PDF_URL); S.pdfLib = true; } catch (x) { S.pdfLib = false; toast('โหลดตัวสร้าง PDF ไม่ได้ — เปิดหน้าพิมพ์แทน ให้เลือก "บันทึกเป็น PDF"', 'warning'); window.print(); return; }
+          }
           toast('กำลังสร้าง PDF...', 'info');
           const theme = document.documentElement.getAttribute('data-bs-theme');
           applyTheme('light'); await new Promise((r) => setTimeout(r, 300));
-          await html2pdf().set({ margin: 8, filename: 'รายงาน_' + REP_TYPES[repState.type] + '_' + stamp() + '.pdf', image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['avoid-all', 'css'] } }).from(body).save();
+          await html2pdf().set({ margin: 8, filename: 'report_' + repState.type + '_' + stamp() + '.pdf', image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['avoid-all', 'css'] } }).from(body).save();
           applyTheme(theme);
           toast('ดาวน์โหลด PDF แล้ว', 'success');
         } catch (e) { toast(e.message, 'error'); }
@@ -2217,9 +2385,8 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
     if (d.compare) chart($('#rpCmp', body), { type: 'bar', data: { labels: d.compare.rows.map((r) => r.label), datasets: [barDs('ช่วงนี้', d.compare.rows.map((r) => r.cur), 0), barDs('ช่วงก่อน', d.compare.rows.map((r) => r.prev), 5)] } });
   }
   async function reportXlsx(d) {
-    await loadScript(XLSX_URL);
-    const wb = XLSX.utils.book_new();
-    const add = (name, aoa) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name.slice(0, 31));
+    const sheets = [];
+    const add = (name, aoa) => sheets.push({ name, rows: aoa });
     add('สรุป', [['รายงาน', REP_TYPES[d.type]], ['ช่วงเวลา', d.range.from + ' ถึง ' + d.range.to], ['จัดกลุ่ม', d.range.granularity], ['สร้างเมื่อ', new Date(d.generatedAt).toLocaleString('th-TH')], ['โดย', d.generatedBy]]);
     if (d.users) {
       add('สมาชิกใหม่', [['ช่วงเวลา', 'สมาชิกใหม่']].concat(d.range.labels.map((l, i) => [l, d.users.newSeries[i]])));
@@ -2241,7 +2408,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
           .map(([n, o]) => Object.entries(o).map(([k, v]) => [n, (STATUS_TH[k] || [k])[0], v]))));
     }
     if (d.compare) add('เปรียบเทียบ', [['รายการ', 'ช่วงนี้', 'ช่วงก่อน']].concat(d.compare.rows.map((r) => [r.label, r.cur, r.prev])));
-    XLSX.writeFile(wb, 'รายงาน_' + REP_TYPES[d.type] + '_' + stamp() + '.xlsx');
+    download(XL.build(sheets), 'report_' + d.type + '_' + stamp() + '.xlsx');
     toast('ดาวน์โหลด Excel แล้ว', 'success');
   }
 
@@ -2271,7 +2438,7 @@ button.stat { width: 100%; border: 0; background: none; text-align: left; color:
     $('#lTo', body).onchange = (e) => { logState.to = e.target.value; reload(); };
     if ($('#lClrUser', body)) $('#lClrUser', body).onclick = () => { logState.userId = ''; logsAudit(body); };
     const cols = [{ key: 'createdAt', label: 'วันเวลา', value: (r) => fmtDT(r.createdAt) }, { key: 'userName', label: 'ผู้ดำเนินการ' }, { key: 'userEmail', label: 'อีเมล' }, { key: 'userRole', label: 'บทบาท' }, { key: 'action', label: 'การกระทำ' }, { key: 'target', label: 'เป้าหมาย' }, { key: 'detail', label: 'รายละเอียด' }, { key: 'device', label: 'อุปกรณ์' }];
-    bindExport(body, 'lExport', async (fmt) => { const r = await api('adm.logs.list', Object.assign({}, logState, { page: 1, pageSize: 500 })); await exportRows(fmt, 'ประวัติการใช้งาน', cols, r.items, '500 รายการล่าสุดตามเงื่อนไข'); });
+    bindExport(body, 'lExport', async (fmt) => { const r = await api('adm.logs.list', Object.assign({}, logState, { page: 1, pageSize: 500 })); await exportRows(fmt, 'ประวัติการใช้งาน', cols, r.items, '500 รายการล่าสุดตามเงื่อนไข', 'activity_logs'); });
     const load = () => loadInto($('#lTable', body), async () => {
       const r = await api('adm.logs.list', logState);
       $('#lAction', body).innerHTML = '<option value="">ทุกการกระทำ</option>' + r.actions.map((a) => `<option ${a === logState.action ? 'selected' : ''}>${esc(a)}</option>`).join('');
