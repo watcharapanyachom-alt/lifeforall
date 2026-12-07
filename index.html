@@ -4818,7 +4818,7 @@ body.navar-open { overflow: hidden; }
     micMuted: false, listening: false, talkBusy: false, tapToTalk: false, heardOnce: false, history: [], lastAnswer: '',
     orientHandler: null, orientEvent: '', boxesTimer: null, lastObjects: [],
     describe: 'all', lastSumKey: '', lastSumAt: 0, lastQAt: 0,
-    SCAN_MS: 4000, LOOKAHEAD_M: 25, ARRIVE_M: 15, STEP_DONE_M: 8, OFF_ROUTE_M: 35,
+    SCAN_MS: 2500, LOOKAHEAD_M: 25, ARRIVE_M: 15, STEP_DONE_M: 8, OFF_ROUTE_M: 35,
 
     /* ---------- เริ่ม/หยุด ---------- */
     async start(route, dest) {
@@ -4854,6 +4854,7 @@ body.navar-open { overflow: hidden; }
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
         const v = $('#navArVideo'); v.srcObject = this.stream; await v.play();
+        this.keepAlive();
       } catch (e) {
         this.stream = null;
         toast('เปิดกล้องไม่ได้ — ยังนำทางด้วยลูกศรและเสียงได้', 'warning');
@@ -4889,7 +4890,7 @@ body.navar-open { overflow: hidden; }
     stop(reason, silent) {
       if (!this.running) return;
       this.running = false;
-      clearInterval(this.scanTimer); clearInterval(this.voiceTimer); clearInterval(this.boxesTimer);
+      clearInterval(this.scanTimer); clearInterval(this.voiceTimer); clearInterval(this.boxesTimer); clearInterval(this.aliveTimer);
       this.scanTimer = this.voiceTimer = this.boxesTimer = null;
       if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
       if (this.orientHandler) { window.removeEventListener(this.orientEvent, this.orientHandler); this.orientHandler = null; }
@@ -4901,6 +4902,44 @@ body.navar-open { overflow: hidden; }
       const back = $('#navArStart'); if (back) back.focus();
     },
 
+    /** กันภาพค้าง: iPhone/บางเครื่องหยุดวิดีโอเมื่อเริ่มใช้ไมค์หรือเล่นเสียง → สั่งเล่นต่อ/เปิดกล้องใหม่อัตโนมัติ */
+    keepAlive() {
+      const v = $('#navArVideo');
+      if (!this.onVideoPause) {
+        this.onVideoPause = () => { if (this.running && this.stream) v.play().catch(() => {}); };
+        v.addEventListener('pause', this.onVideoPause);
+        v.addEventListener('suspend', this.onVideoPause);
+      }
+      let lastT = -1, stuck = 0;
+      clearInterval(this.aliveTimer);
+      this.aliveTimer = setInterval(async () => {
+        if (!this.running || document.hidden) return;
+        const track = this.stream && this.stream.getVideoTracks()[0];
+        if (!track || track.readyState === 'ended' || track.muted && stuck > 3) return this.reopenCamera();
+        if (v.paused) v.play().catch(() => {});
+        if (v.currentTime === lastT) { if (++stuck === 2) { v.srcObject = null; v.srcObject = this.stream; v.play().catch(() => {}); } else if (stuck > 5) this.reopenCamera(); }
+        else stuck = 0;
+        lastT = v.currentTime;
+      }, 700);
+    },
+    async reopenCamera() {
+      if (this.reopening || !this.running) return;
+      this.reopening = true;
+      try {
+        if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        const v = $('#navArVideo'); v.srcObject = this.stream; await v.play();
+      } catch (e) { /* ลองใหม่รอบถัดไป */ }
+      this.reopening = false;
+    },
+    /** ดึงภาพจากวิดีโอโดยไม่หยุดกล้อง (ใช้ canvas ของตัวเอง ไม่ชนกับหน้า AI EYE) */
+    grab(video, maxSide, quality) {
+      const c = this.grabCanvas || (this.grabCanvas = document.createElement('canvas'));
+      const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+      c.width = Math.round(video.videoWidth * scale); c.height = Math.round(video.videoHeight * scale);
+      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+      return splitDataUrl(c.toDataURL('image/jpeg', quality));
+    },
     releaseMedia() {
       if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
       const v = $('#navArVideo'); if (v) v.srcObject = null;
@@ -5093,9 +5132,9 @@ body.navar-open { overflow: hidden; }
       if (!this.stream || !v.videoWidth) return;
       // ประหยัดโควตา: สแกนเมื่อภาพเปลี่ยน (หรือทุก 15 วินาทีถ้าภาพนิ่ง)
       const sig = this.signature(v);
-      if (this.lastSig && Live.diff(sig, this.lastSig) < 7 && Date.now() - this.lastScanAt < 15000) return;
+      if (this.lastSig && Live.diff(sig, this.lastSig) < 5 && Date.now() - this.lastScanAt < 12000) return;
       this.lastSig = sig; this.lastScanAt = Date.now(); this.scanBusy = true; this.updateEyePill();
-      const img = Live.frame(v, 640, 0.7), vw = v.videoWidth, vh = v.videoHeight;
+      const img = this.grab(v, 512, 0.65), vw = v.videoWidth, vh = v.videoHeight;
       try {
         const res = await api('nav.scan', { image: img.data, mimeType: img.mimeType }, { silent: true });
         this.scanFails = 0;
@@ -5112,14 +5151,17 @@ body.navar-open { overflow: hidden; }
             this.buzz([300]);
           }
         }
-        // บรรยายอัตโนมัติ: พูดเมื่อสิ่งที่เห็นเปลี่ยน (หรือทุก 30 วินาที) ไม่ถี่กว่าทุก 6 วินาที
-        if (this.describe === 'all' && res.summary && !alerted && res.clarity !== 'unclear') {
-          const sk = (res.objects || []).map(o => o.label + o.side).sort().join('|');
+        // บรรยายอัตโนมัติ: กรอบสีชุดใหม่ขึ้น → พูดทันที · ชุดเดิมพูดซ้ำทุก 12 วินาที · ไม่ถี่กว่าทุก 3 วินาที
+        if (this.describe === 'all' && !alerted && res.clarity !== 'unclear') {
+          const objs = res.objects || [];
+          const text = res.summary || objs.slice(0, 3).map(o => o.label + (o.side === 'center' ? 'ข้างหน้า' : 'ทาง' + o.sideLabel) +
+            (o.distanceM !== null ? ' ' + o.distanceM + ' เมตร' : '')).join(' ');
+          const sk = objs.map(o => o.label + o.side).sort().join('|');
           const now = Date.now();
-          if ((sk !== this.lastSumKey || now - this.lastSumAt > 30000) && now - this.lastSumAt > 6000) {
+          if (text && (sk !== this.lastSumKey || now - this.lastSumAt > 12000) && now - this.lastSumAt > 3000) {
             this.lastSumKey = sk; this.lastSumAt = now;
-            if (now - this.lastQAt > 15000) this.chat('', res.summary);
-            this.say(res.summary, 'describe');
+            if (now - this.lastQAt > 15000) this.chat('', text);
+            this.say(text, 'describe');
           }
         }
       } catch (e) {
@@ -5181,7 +5223,8 @@ body.navar-open { overflow: hidden; }
         const q = this.voiceQ.shift();
         this.speaking = true; this.speakStart = Date.now();
         this.setLive('กำลังพูด...', { alert: 'เตือนสิ่งกีดขวาง', describe: 'บรรยายสิ่งที่อยู่ข้างหน้า', talk: 'ตอบคำถาม' }[q.kind] || 'บอกทาง');
-        TTS.speak(q.text);
+        // ใช้เสียงของเครื่อง (พูดทันที) · ถ้าเครื่องไม่มีเสียงภาษาไทย จึงใช้เสียง Gemini
+        TTS.speak(q.text, { device: !!TTS.voice || !GTTS.enabled() });
         return;
       }
       // ว่าง → ฟังต่อ (เว้นช่วงสั้น ๆ ไม่ให้ไมค์ได้ยินเสียงท้ายประโยค)
@@ -5261,7 +5304,7 @@ body.navar-open { overflow: hidden; }
       const ctx = '(ผู้ใช้กำลังเดินนำทางไป ' + (this.dest.name || this.dest.placeName || 'ปลายทาง') +
         (s ? ' คำสั่งถัดไป: ' + s.instruction : '') + ') ';
       const payload = { question: (ctx + text).slice(0, 500), history: this.history.slice(-4), safetyNoted: true };
-      if (this.stream && v.videoWidth) { const img = Live.frame(v, 1280, 0.85); payload.image = img.data; payload.mimeType = img.mimeType; }
+      if (this.stream && v.videoWidth) { const img = this.grab(v, 1024, 0.8); payload.image = img.data; payload.mimeType = img.mimeType; }
       try {
         const res = await api('vision.talk', payload, { silent: true });
         if (!this.running) return;
