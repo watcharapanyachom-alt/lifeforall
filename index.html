@@ -4818,6 +4818,8 @@ body.navar-open { overflow: hidden; }
     micMuted: false, listening: false, talkBusy: false, tapToTalk: false, heardOnce: false, history: [], lastAnswer: '',
     orientHandler: null, orientEvent: '', boxesTimer: null, lastObjects: [],
     describe: 'all', lastSumKey: '', lastSumAt: 0, lastQAt: 0,
+    // iPhone/iPad: ไมค์ฟังต่อเนื่องทำให้ Safari ปิดเสียงพูดของหน้าเว็บ → ใช้แบบแตะไมค์แล้วพูด
+    isIOS: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)),
     SCAN_MS: 2500, LOOKAHEAD_M: 25, ARRIVE_M: 15, STEP_DONE_M: 8, OFF_ROUTE_M: 35,
 
     /* ---------- เริ่ม/หยุด ---------- */
@@ -4847,6 +4849,13 @@ body.navar-open { overflow: hidden; }
       this.voiceQ = []; this.micMuted = false; this.tapToTalk = false; this.heardOnce = false; this.scanFails = 0;
       this.describe = store.lget('lfa_navar_describe', 'all') === 'danger' ? 'danger' : 'all';
       this.lastSumKey = ''; this.lastSumAt = 0; this.lastQAt = 0; this.syncDescribeBtn();
+      this.speechBlocked = false; this.holdUntil = 0;
+      if (this.isIOS) {
+        this.tapToTalk = true;
+        $('#navArMic').setAttribute('aria-label', 'แตะแล้วพูด');
+        $('#navArMic').querySelector('i').className = 'bi bi-mic-fill';
+        this.setLive('แตะปุ่มไมค์แล้วพูด', 'iPhone: บรรยายอัตโนมัติทำงานตลอด');
+      }
       const sv = State.services || CFG.services || {}; this.eyeOff = sv.ai === false;
 
       const el = $('#navAr');
@@ -5265,10 +5274,23 @@ body.navar-open { overflow: hidden; }
       });
       // Chrome บางรุ่นค้างสถานะ paused / ไม่เริ่มพูด → ปลุกอีกครั้ง
       setTimeout(() => { try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) { /* ignore */ } }, 250);
+      this.lastSpoken = text;
       setTimeout(() => {
-        if (this.speaking && this.speakMode === 'device' && !started && !speechSynthesis.speaking) {
-          try { const u = new SpeechSynthesisUtterance(text); u.lang = TTS.lang(); if (TTS.voice) u.voice = TTS.voice; u.onend = u.onerror = () => this.endSpeak(); speechSynthesis.speak(u); } catch (e) { this.endSpeak(); }
-        }
+        if (!this.speaking || this.speakMode !== 'device' || started || speechSynthesis.speaking) return;
+        let started2 = false;
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text); u.lang = TTS.lang(); if (TTS.voice) u.voice = TTS.voice;
+          u.onstart = () => { started2 = true; this.speechBlocked = false; };
+          u.onend = u.onerror = () => this.endSpeak();
+          speechSynthesis.speak(u);
+        } catch (e) { this.endSpeak(); }
+        // ยังเงียบ → เบราว์เซอร์บล็อกเสียง ต้องให้ผู้ใช้แตะจอ 1 ครั้งเพื่อเปิดเสียงคืน
+        setTimeout(() => {
+          if (started2 || !this.running) return;
+          this.speechBlocked = true; this.endSpeak();
+          this.showAlert('แตะหน้าจอ 1 ครั้งเพื่อเปิดเสียงบรรยาย', false, 10000);
+        }, 1500);
       }, 1500);
     },
     endSpeak() { this.speaking = false; this.speakEnd = Date.now(); },
@@ -5295,7 +5317,12 @@ body.navar-open { overflow: hidden; }
             else { this.micMuted = true; this.setLive('ไมค์ไม่ได้รับอนุญาต', 'อนุญาตไมโครโฟนในเบราว์เซอร์ แล้วแตะปุ่มไมค์'); }
           }
         },
-        onEnd: () => { this.listening = false; if (!got && this.running) this.setLive(this.micMuted ? 'ปิดไมค์อยู่' : 'พูดสด · กำลังฟังอยู่'); }
+        onEnd: () => {
+          this.listening = false;
+          if (this.isIOS) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } this.holdUntil = Date.now() + 900; }
+          if (!got && this.running) this.setLive(this.tapToTalk ? 'แตะปุ่มไมค์แล้วพูด' : (this.micMuted ? 'ปิดไมค์อยู่' : 'พูดสด · กำลังฟังอยู่'),
+            this.tapToTalk ? (this.isIOS ? 'iPhone: บรรยายอัตโนมัติทำงานตลอด' : 'อุปกรณ์นี้ไม่ให้แอปฟังต่อเนื่องเอง') : undefined);
+        }
       });
       if (!ok) { this.listening = false; if (this.heardOnce) this.useTapToTalk(); else { this.micMuted = true; this.setLive('เริ่มฟังเสียงไม่สำเร็จ', 'แตะปุ่มไมค์เพื่อลองใหม่'); } }
     },
@@ -5408,6 +5435,19 @@ body.navar-open { overflow: hidden; }
       $('#navArDescribe').addEventListener('click', () => this.setDescribe(this.describe === 'all' ? 'danger' : 'all'));
       $('#navArMic').addEventListener('click', () => this.micButton());
       $('#navAr').addEventListener('keydown', (e) => { if (e.key === 'Escape') this.stop('หยุดนำทางแล้ว'); });
+      // แตะจอ = ปลดล็อกเสียงคืน (การแตะเป็นสิ่งเดียวที่ iPhone ยอมให้เริ่มเสียงพูดใหม่)
+      $('#navAr').addEventListener('pointerdown', () => {
+        if (!this.running || !this.speechBlocked || !('speechSynthesis' in window)) return;
+        this.speechBlocked = false; $('#navArAlert').hidden = true;
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(this.lastSpoken || 'เปิดเสียงแล้ว');
+          u.lang = TTS.lang(); u.rate = TTS.rate(); if (TTS.voice) u.voice = TTS.voice;
+          this.speaking = true; this.speakMode = 'device'; this.speakStart = Date.now(); this.speakDeadline = Date.now() + 15000;
+          u.onend = u.onerror = () => this.endSpeak();
+          speechSynthesis.speak(u);
+        } catch (e) { /* ignore */ }
+      });
       // ออกจากหน้าแอป: หยุดสแกน/ไมค์ชั่วคราว (GPS และเสียงนำทางยังทำงานถ้าเบราว์เซอร์อนุญาต)
       document.addEventListener('visibilitychange', () => {
         if (!this.running) return;
