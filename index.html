@@ -4741,7 +4741,8 @@ body.navar-open { overflow: hidden; }
     return `<li><span class="menu-icon tone-green" style="width:46px;height:46px;font-size:1.2rem" aria-hidden="true"><i class="bi bi-geo-alt"></i></span>
       <div class="li-main"><div class="li-title">${esc(p.name || p.placeName)}</div>
       <div class="li-sub">${esc(p.address || '')}${p.distanceText ? ' · ห่าง ' + esc(p.distanceText) : ''}</div>
-      ${acc ? '<div class="mt-1">' + acc + '</div>' : (p.accessibility === null && opts.showNoAcc ? '<div class="li-sub small">ไม่มีข้อมูลการเข้าถึงจาก Google</div>' : '')}
+      ${acc ? '<div class="mt-1">' + acc + '</div>' : (p.accessibility && p.accessibility.limited ? '<div class="mt-1"><span class="status-pill status-pending">วีลแชร์เข้าได้บางส่วน</span></div>' : (!p.accessibility && opts.showNoAcc ? '<div class="li-sub small">ยังไม่มีข้อมูลการเข้าถึงสำหรับวีลแชร์</div>' : ''))}
+      ${p.source === 'osm' ? '<div class="li-sub small">ข้อมูลจาก OpenStreetMap</div>' : ''}
       <div class="d-flex flex-wrap gap-1 mt-2">
         <button type="button" class="btn btn-lfa btn-sm" data-place-route="${idx}"><i class="bi bi-sign-turn-right me-1" aria-hidden="true"></i>เส้นทาง</button>
         ${opts.noFav ? '' : `<button type="button" class="btn btn-lfa-outline btn-sm" data-place-fav="${idx}"><i class="bi bi-star me-1" aria-hidden="true"></i>บันทึก</button>`}
