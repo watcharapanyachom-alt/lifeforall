@@ -878,7 +878,9 @@ body.navar-open { overflow: hidden; }
 .navar-live-title { font-size: 16px; font-weight: 800; line-height: 1.3; }
 .navar-live-sub { font-size: 12px; line-height: 1.35; color: #e6fbff; }
 .navar-mic { width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.16); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; }
-.navar-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.navar-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.navar-actions .navar-btn { flex-direction: column; gap: 2px; font-size: 13px; }
+.navar .navar-btn.navar-btn-on { border-color: #0891b2; background: #e6f8fb; color: #075e72; }
 .navar-btn { min-height: 52px; border-radius: 14px; border: 2px solid #d4d7de; background: #fff; color: #1f1f2e; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; text-align: center; line-height: 1.2; padding: 4px; }
 .navar-btn-blue { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
 .navar-btn-red { background: #dc2626; border-color: #dc2626; color: #fff; }
@@ -1589,12 +1591,13 @@ body.navar-open { overflow: hidden; }
         <div class="navar-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
         <div class="navar-live-text">
           <div class="navar-live-title" id="navArLiveTitle">พูดสด · กำลังเริ่ม</div>
-          <div class="navar-live-sub" id="navArLiveSub">เตือนเฉพาะตอนเจอสิ่งกีดขวาง</div>
+          <div class="navar-live-sub" id="navArLiveSub">บรรยายข้างหน้าอัตโนมัติ · ถามได้เลย</div>
         </div>
         <button type="button" class="navar-mic" id="navArMic" aria-pressed="false" aria-label="ปิดไมค์ชั่วคราว"><i class="bi bi-mic-fill" aria-hidden="true"></i></button>
       </div>
       <div class="navar-actions">
         <button type="button" class="navar-btn" id="navArRepeat"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>พูดซ้ำ</button>
+        <button type="button" class="navar-btn navar-btn-on" id="navArDescribe" aria-pressed="true"><i class="bi bi-eye" aria-hidden="true"></i><span>บรรยาย: ตลอด</span></button>
         <a class="navar-btn navar-btn-blue" id="navArGmaps" href="#" target="_blank" rel="noopener"><i class="bi bi-google" aria-hidden="true"></i>Google Maps</a>
         <button type="button" class="navar-btn navar-btn-red" id="navArStop"><i class="bi bi-x-circle" aria-hidden="true"></i>หยุดนำทาง</button>
       </div>
@@ -4814,6 +4817,7 @@ body.navar-open { overflow: hidden; }
     voiceQ: [], speaking: false, voiceTimer: null,
     micMuted: false, listening: false, talkBusy: false, tapToTalk: false, heardOnce: false, history: [], lastAnswer: '',
     orientHandler: null, orientEvent: '', boxesTimer: null, lastObjects: [],
+    describe: 'all', lastSumKey: '', lastSumAt: 0, lastQAt: 0,
     SCAN_MS: 4000, LOOKAHEAD_M: 25, ARRIVE_M: 15, STEP_DONE_M: 8, OFF_ROUTE_M: 35,
 
     /* ---------- เริ่ม/หยุด ---------- */
@@ -4832,6 +4836,8 @@ body.navar-open { overflow: hidden; }
       this.stepIdx = 0; this.spokenStep = {}; this.announcedIssues = {}; this.offSince = 0; this.arrived = false;
       this.lastAlert = {}; this.lastSig = null; this.history = []; this.lastAnswer = ''; this.lastObjects = [];
       this.voiceQ = []; this.micMuted = false; this.tapToTalk = false; this.heardOnce = false; this.scanFails = 0;
+      this.describe = store.lget('lfa_navar_describe', 'all') === 'danger' ? 'danger' : 'all';
+      this.lastSumKey = ''; this.lastSumAt = 0; this.lastQAt = 0; this.syncDescribeBtn();
       const sv = State.services || CFG.services || {}; this.eyeOff = sv.ai === false;
 
       const el = $('#navAr');
@@ -4875,7 +4881,7 @@ body.navar-open { overflow: hidden; }
 
       const first = route.steps[0] ? route.steps[0].instruction : '';
       this.say('เริ่มนำทางไป ' + (this.dest.name || this.dest.placeName || 'ปลายทาง') + ' ระยะทาง ' + (route.distance || '') + ' ' + first +
-        (this.stream && !this.eyeOff ? '. AI EYE จะเตือนเมื่อเจอสิ่งกีดขวาง ถามได้เลย เช่น ข้างหน้ามีอะไร' : ''), 'nav');
+        (this.stream && !this.eyeOff ? (this.describe === 'all' ? '. AI EYE จะบรรยายสิ่งที่อยู่ข้างหน้าไปเรื่อย ๆ' : '. AI EYE จะเตือนเมื่อเจอสิ่งกีดขวาง') + ' ถามได้เลย เช่น ข้างหน้ามีอะไร' : ''), 'nav');
       $('#navArStop').focus();
       announce('เปิดกล้องนำทางแล้ว');
     },
@@ -5096,13 +5102,24 @@ body.navar-open { overflow: hidden; }
         if (!this.running) return;
         this.drawBoxes(res.objects || [], vw, vh);
         const danger = (res.objects || []).filter(o => o.level === 'danger' && (o.distanceM === null || o.distanceM <= 8));
+        let alerted = false;
         if (res.alert && danger.length) {
           const key = danger.map(o => o.label + o.side).sort().join('|');
           if (!this.lastAlert[key] || Date.now() - this.lastAlert[key] > 20000) {
-            this.lastAlert[key] = Date.now();
+            this.lastAlert[key] = Date.now(); alerted = true;
             this.showAlert(res.alert, true, 7000);
             this.say(res.alert, 'alert');
             this.buzz([300]);
+          }
+        }
+        // บรรยายอัตโนมัติ: พูดเมื่อสิ่งที่เห็นเปลี่ยน (หรือทุก 30 วินาที) ไม่ถี่กว่าทุก 6 วินาที
+        if (this.describe === 'all' && res.summary && !alerted && res.clarity !== 'unclear') {
+          const sk = (res.objects || []).map(o => o.label + o.side).sort().join('|');
+          const now = Date.now();
+          if ((sk !== this.lastSumKey || now - this.lastSumAt > 30000) && now - this.lastSumAt > 6000) {
+            this.lastSumKey = sk; this.lastSumAt = now;
+            if (now - this.lastQAt > 15000) this.chat('', res.summary);
+            this.say(res.summary, 'describe');
           }
         }
       } catch (e) {
@@ -5144,8 +5161,8 @@ body.navar-open { overflow: hidden; }
     /* ---------- เสียงพูด (คิว: เตือนอันตรายก่อนคำสั่งนำทาง) ---------- */
     say(text, kind) {
       if (!text) return;
-      if (kind === 'nav') this.voiceQ = this.voiceQ.filter(q => q.kind !== 'nav'); // คำสั่งนำทางเก่าไม่ต้องพูดแล้ว
-      const item = { text, kind: kind || 'nav' };
+      if (kind === 'nav' || kind === 'describe') this.voiceQ = this.voiceQ.filter(q => q.kind !== kind); // ของเก่าชนิดเดียวกันไม่ต้องพูดแล้ว
+      const item = { text, kind: kind || 'nav', t: Date.now() };
       if (kind === 'alert') this.voiceQ.unshift(item); else this.voiceQ.push(item);
       this.voiceTick();
     },
@@ -5156,12 +5173,14 @@ body.navar-open { overflow: hidden; }
         this.speaking = false;
         this.speakEnd = Date.now();
       }
+      // คำบรรยายที่รอนานเกิน 8 วินาทีไม่ตรงกับภาพแล้ว → ทิ้ง
+      this.voiceQ = this.voiceQ.filter(q => q.kind !== 'describe' || Date.now() - q.t < 8000);
       if (this.voiceQ.length) {
         if (this.talkBusy && this.voiceQ[0].kind !== 'alert') return; // รอคำตอบ AI ก่อน ยกเว้นเตือนอันตราย
         if (this.listening) { STT.stop(); this.listening = false; }
         const q = this.voiceQ.shift();
         this.speaking = true; this.speakStart = Date.now();
-        this.setLive('กำลังพูด...', q.kind === 'alert' ? 'เตือนสิ่งกีดขวาง' : 'บอกทาง');
+        this.setLive('กำลังพูด...', { alert: 'เตือนสิ่งกีดขวาง', describe: 'บรรยายสิ่งที่อยู่ข้างหน้า', talk: 'ตอบคำถาม' }[q.kind] || 'บอกทาง');
         TTS.speak(q.text);
         return;
       }
@@ -5180,7 +5199,7 @@ body.navar-open { overflow: hidden; }
       if (!this.running || this.listening || this.talkBusy || this.micMuted) return;
       if (!STT.supported) { this.micMuted = true; this.setLive('พูดสดใช้ไม่ได้ในเบราว์เซอร์นี้', 'ใช้ Chrome (Android) หรือ Safari (iPhone)'); return; }
       this.listening = true;
-      this.setLive('พูดสด · กำลังฟังอยู่', this.tapToTalk ? 'พูดได้เลย' : 'ถามได้เลย ไม่ต้องกดปุ่ม');
+      this.setLive('พูดสด · กำลังฟังอยู่', this.tapToTalk ? 'พูดได้เลย' : (this.describe === 'all' ? 'บรรยายข้างหน้าอัตโนมัติ · ถามได้เลย' : 'เตือนเฉพาะสิ่งกีดขวาง · ถามได้เลย'));
       let got = false;
       const ok = await STT.start({
         quiet: true,
@@ -5225,7 +5244,10 @@ body.navar-open { overflow: hidden; }
       if (!text || !this.running) return;
       STT.stop(); this.listening = false;
       const t = text.replace(/\s+/g, '');
-      this.chat(text, '');
+      this.chat(text, ''); this.lastQAt = Date.now();
+      this.voiceQ = this.voiceQ.filter(q => q.kind !== 'describe');
+      if (/(บรรยายเฉพาะ|เตือนเฉพาะ|เงียบ|ไม่ต้องบรรยาย|หยุดบรรยาย)/.test(t)) { this.setDescribe('danger'); return this.say('ได้ค่ะ จะเตือนเฉพาะตอนเจอสิ่งกีดขวาง', 'talk'); }
+      if (/(บรรยายตลอด|บรรยายต่อ|เริ่มบรรยาย|บรรยายไปเรื่อย)/.test(t)) { this.setDescribe('all'); return this.say('ได้ค่ะ จะบรรยายสิ่งที่อยู่ข้างหน้าไปเรื่อย ๆ', 'talk'); }
       if (/^(หยุดนำทาง|เลิกนำทาง|ยกเลิกนำทาง|ปิดนำทาง)/.test(t)) return this.stop('หยุดนำทางแล้ว');
       if (/(พูดซ้ำ|พูดอีกครั้ง|พูดอีกที|ทวน|อะไรนะ|ว่าไงนะ)/.test(t)) return this.repeat();
       if (/(อีกไกล|เหลืออีก|ถึงหรือยัง|อีกนาน|ใกล้ถึง)/.test(t) && this.remaining !== undefined) {
@@ -5249,6 +5271,21 @@ body.navar-open { overflow: hidden; }
       } catch (e) {
         this.chat(text, e.message); this.say(e.message, 'talk');
       } finally { this.talkBusy = false; }
+    },
+    setDescribe(mode) {
+      this.describe = mode === 'danger' ? 'danger' : 'all';
+      store.lset('lfa_navar_describe', this.describe);
+      if (this.describe === 'danger') this.voiceQ = this.voiceQ.filter(q => q.kind !== 'describe');
+      this.lastSumKey = ''; this.syncDescribeBtn();
+      announce(this.describe === 'all' ? 'บรรยายสิ่งที่อยู่ข้างหน้าตลอด' : 'เตือนเฉพาะสิ่งกีดขวาง');
+    },
+    syncDescribeBtn() {
+      const b = $('#navArDescribe'); if (!b) return;
+      const all = this.describe === 'all';
+      b.setAttribute('aria-pressed', all ? 'true' : 'false');
+      b.querySelector('span').textContent = all ? 'บรรยาย: ตลอด' : 'บรรยาย: เฉพาะอันตราย';
+      b.classList.toggle('navar-btn-on', all);
+      if (!this.listening) $('#navArLiveSub').textContent = all ? 'บรรยายข้างหน้าอัตโนมัติ · ถามได้เลย' : 'เตือนเฉพาะตอนเจอสิ่งกีดขวาง · ถามได้เลย';
     },
     repeat() {
       const s = this.route && this.route.steps[this.stepIdx + 1];
@@ -5283,6 +5320,7 @@ body.navar-open { overflow: hidden; }
     bind() {
       $('#navArStop').addEventListener('click', () => this.stop('หยุดนำทางแล้ว'));
       $('#navArRepeat').addEventListener('click', () => this.repeat());
+      $('#navArDescribe').addEventListener('click', () => this.setDescribe(this.describe === 'all' ? 'danger' : 'all'));
       $('#navArMic').addEventListener('click', () => this.micButton());
       $('#navAr').addEventListener('keydown', (e) => { if (e.key === 'Escape') this.stop('หยุดนำทางแล้ว'); });
       // ออกจากหน้าแอป: หยุดสแกน/ไมค์ชั่วคราว (GPS และเสียงนำทางยังทำงานถ้าเบราว์เซอร์อนุญาต)
