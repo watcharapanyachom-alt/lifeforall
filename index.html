@@ -823,6 +823,73 @@ body.ui-mode-deaf .swal2-toast { border: 3px solid var(--lfa-purple) !important;
 body.reduce-motion .visual-flash { animation: none; opacity: 1; transition: opacity .3s; }
 
 /* ---------- Print ---------- */
+/* ======================= กล้องนำทาง (AR) + AI EYE ======================= */
+body.navar-open { overflow: hidden; }
+.navar { position: fixed; inset: 0; z-index: 1055; background: #111; color: #fff; overflow: hidden; font-size: 16px; }
+.navar[hidden] { display: none; }
+.navar-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.navar-boxes { position: absolute; inset: 0; pointer-events: none; }
+.navar-box { position: absolute; border: 3px solid #ffd400; border-radius: 10px; transition: opacity .4s ease; }
+.navar-box.lv-danger { border-color: #ff4d4d; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+.navar-box.lv-info { border-color: #22d3ee; }
+.navar-box span { position: absolute; left: -3px; bottom: 100%; margin-bottom: 3px; background: #ffd400; color: #111; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+.navar-box.lv-danger span { background: #ff4d4d; color: #fff; }
+.navar-box.lv-info span { background: #22d3ee; color: #062a33; }
+.navar-box.below span { bottom: auto; top: 100%; margin: 3px 0 0; }
+.navar-box.old { opacity: .35; }
+.navar-arrow-wrap { position: absolute; left: 50%; top: 52%; width: 220px; height: 230px; margin: -115px 0 0 -110px; perspective: 520px; pointer-events: none; }
+.navar-arrow { position: absolute; inset: 0; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; transform-origin: 50% 80%; transform: rotateX(58deg) rotateZ(0deg); transition: transform .35s ease-out; }
+.navar-arrow svg { width: 140px; height: 74px; overflow: visible; }
+.navar-arrow path { fill: #7c3aed; stroke: #fff; stroke-width: 5; stroke-linejoin: round; }
+.navar-arrow svg:nth-child(2) path { opacity: .85; }
+.navar-arrow svg:nth-child(3) path { opacity: .7; }
+.navar-arrow.arrived path { fill: #047857; }
+.navar-hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); background: rgba(0,0,0,.72); border-radius: 12px; padding: 6px 12px; font-weight: 700; font-size: 15px; text-align: center; max-width: 90%; }
+.navar-top { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); background: #5b21b6; border-radius: 18px; padding: 12px 14px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.navar-turn { width: 52px; height: 52px; border-radius: 14px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 30px; }
+.navar-top-text { flex: 1; min-width: 0; }
+.navar-dist { font-size: 28px; font-weight: 800; line-height: 1.1; }
+.navar-instr { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.navar-eye-pill { align-self: flex-start; display: flex; align-items: center; gap: 5px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.navar-dot { width: 8px; height: 8px; border-radius: 50%; background: #7CFC00; }
+.navar-eye-pill.off .navar-dot { background: #9ca3af; }
+.navar-eye-pill.busy .navar-dot { background: #ffd400; }
+.navar-alert { position: absolute; left: 12px; right: 12px; top: calc(118px + env(safe-area-inset-top)); background: #ffd400; color: #111; border-radius: 14px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; font-size: 15px; font-weight: 700; line-height: 1.4; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.navar-alert.danger { background: #ff4d4d; color: #fff; }
+.navar-alert[hidden] { display: none; }
+.navar-alert i { font-size: 20px; flex-shrink: 0; }
+.navar-chat { position: absolute; left: 12px; right: 12px; bottom: calc(205px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.navar-chat .me { align-self: flex-end; max-width: 80%; background: #fff; color: #1f1f2e; border-radius: 14px 14px 4px 14px; padding: 6px 12px; font-size: 15px; }
+.navar-chat .ai { align-self: flex-start; max-width: 90%; background: rgba(8,58,72,.92); border: 2px solid #22d3ee; border-radius: 14px 14px 14px 4px; padding: 6px 12px; font-size: 15px; line-height: 1.45; max-height: 30vh; overflow: hidden; }
+.navar-chat .ai b { color: #67e8f9; }
+.navar-panel { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; color: #1f1f2e; border-radius: 24px 24px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+.navar-dest { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+.navar-dest-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.navar-dest-eta { color: #047857; white-space: nowrap; font-size: 14px; }
+.navar-live { min-height: 68px; border-radius: 18px; background: #0891b2; color: #fff; padding: 8px 10px 8px 14px; display: flex; align-items: center; gap: 12px; }
+.navar-live.muted { background: #4b5563; }
+.navar-wave { display: flex; align-items: center; gap: 4px; height: 32px; }
+.navar-wave span { width: 5px; height: 12px; border-radius: 3px; background: #fff; }
+.navar-live.listening .navar-wave span { animation: navarWave 1s ease-in-out infinite; }
+.navar-wave span:nth-child(2) { animation-delay: .15s; } .navar-wave span:nth-child(3) { animation-delay: .3s; }
+.navar-wave span:nth-child(4) { animation-delay: .45s; } .navar-wave span:nth-child(5) { animation-delay: .6s; }
+@keyframes navarWave { 0%, 100% { height: 10px; } 50% { height: 30px; } }
+.navar-live-text { flex: 1; min-width: 0; }
+.navar-live-title { font-size: 16px; font-weight: 800; line-height: 1.3; }
+.navar-live-sub { font-size: 12px; line-height: 1.35; color: #e6fbff; }
+.navar-mic { width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.16); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+.navar-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.navar-btn { min-height: 52px; border-radius: 14px; border: 2px solid #d4d7de; background: #fff; color: #1f1f2e; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; text-align: center; line-height: 1.2; padding: 4px; }
+.navar-btn-blue { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.navar-btn-red { background: #dc2626; border-color: #dc2626; color: #fff; }
+.navar-btn:hover { filter: brightness(.95); color: inherit; }
+.navar-btn-blue:hover, .navar-btn-red:hover { color: #fff; }
+.navar :focus-visible { outline: 4px solid #ffd400; outline-offset: 2px; }
+[data-contrast="high"] .navar-top, [data-contrast="high"] .navar-panel { background: #000; color: #ffd400; border: 3px solid #ffd400; }
+[data-contrast="high"] .navar-btn { background: #000; color: #ffd400; border: 3px solid #ffd400; }
+@media (prefers-reduced-motion: reduce) { .navar-arrow { transition: none; } .navar-live.listening .navar-wave span { animation: none; height: 24px; } }
+@media (min-width: 700px) { .navar-panel { left: 50%; right: auto; width: 520px; margin-left: -260px; } .navar-chat { left: 50%; right: auto; width: 500px; margin-left: -250px; } }
+
 @media print {
   .topbar, .sidebar, .bottom-nav, .sos-fab, .a11y-toolbar, .btn { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; }
@@ -1485,6 +1552,54 @@ body.reduce-motion .visual-flash { animation: none; opacity: 1; transition: opac
       </div>
     </div>
   </section>
+
+  <!-- ================= กล้องนำทาง (AR) + AI EYE — เต็มจอ (JS ย้ายไปไว้ใต้ body) ================= -->
+  <div class="navar" id="navAr" role="dialog" aria-modal="true" aria-labelledby="navArStepText" hidden>
+    <video id="navArVideo" class="navar-video" playsinline muted autoplay></video>
+    <div class="navar-boxes" id="navArBoxes" aria-hidden="true"></div>
+    <div class="navar-arrow-wrap" aria-hidden="true">
+      <div class="navar-arrow" id="navArArrow">
+        <svg viewBox="0 0 150 78"><path d="M10 74 L75 14 L140 74 L112 74 L75 40 L38 74 Z"/></svg>
+        <svg viewBox="0 0 150 78"><path d="M10 74 L75 14 L140 74 L112 74 L75 40 L38 74 Z"/></svg>
+        <svg viewBox="0 0 150 78"><path d="M10 74 L75 14 L140 74 L112 74 L75 40 L38 74 Z"/></svg>
+      </div>
+    </div>
+    <div class="navar-hint" id="navArHint" hidden></div>
+
+    <div class="navar-top" role="status">
+      <span class="navar-turn" aria-hidden="true"><i class="bi bi-arrow-up" id="navArTurnIcon"></i></span>
+      <div class="navar-top-text">
+        <div class="navar-dist" id="navArDist">—</div>
+        <div class="navar-instr" id="navArStepText">กำลังหาตำแหน่ง...</div>
+      </div>
+      <span class="navar-eye-pill" id="navArEyePill"><span class="navar-dot" aria-hidden="true"></span>AI EYE</span>
+    </div>
+    <div class="navar-alert" id="navArAlert" role="alert" hidden>
+      <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><span id="navArAlertText"></span>
+    </div>
+
+    <div class="navar-chat" id="navArChat" aria-live="polite"></div>
+
+    <div class="navar-panel">
+      <div class="navar-dest">
+        <span class="navar-dest-name" id="navArDest">—</span>
+        <span class="navar-dest-eta" id="navArEta"></span>
+      </div>
+      <div class="navar-live" id="navArLive">
+        <div class="navar-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="navar-live-text">
+          <div class="navar-live-title" id="navArLiveTitle">พูดสด · กำลังเริ่ม</div>
+          <div class="navar-live-sub" id="navArLiveSub">เตือนเฉพาะตอนเจอสิ่งกีดขวาง</div>
+        </div>
+        <button type="button" class="navar-mic" id="navArMic" aria-pressed="false" aria-label="ปิดไมค์ชั่วคราว"><i class="bi bi-mic-fill" aria-hidden="true"></i></button>
+      </div>
+      <div class="navar-actions">
+        <button type="button" class="navar-btn" id="navArRepeat"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>พูดซ้ำ</button>
+        <a class="navar-btn navar-btn-blue" id="navArGmaps" href="#" target="_blank" rel="noopener"><i class="bi bi-google" aria-hidden="true"></i>Google Maps</a>
+        <button type="button" class="navar-btn navar-btn-red" id="navArStop"><i class="bi bi-x-circle" aria-hidden="true"></i>หยุดนำทาง</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= COMMUNICATION ================= -->
   <section class="view" id="view-communication" data-title="Universal Communication" aria-labelledby="commTitle">
@@ -4653,10 +4768,14 @@ body.reduce-motion .visual-flash { animation: none; opacity: 1; transition: opac
       <ul class="warning-list mb-3">${res.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
       <ol class="ps-3">${res.steps.map(s => `<li class="mb-2">${esc(s.instruction)} <span class="text-muted-lfa small">(${esc(s.distance)})</span></li>`).join('')}</ol>
       ${res.nearbyIssues.length ? '<h3 class="h6 fw-bold">ปัญหาที่มีผู้รายงานใกล้ปลายทาง</h3><ul class="list-lfa">' + res.nearbyIssues.map(reportItem).join('') + '</ul>' : ''}
-      <div class="d-flex flex-wrap gap-2 mt-2">
-        <button type="button" class="btn btn-lfa" id="navRouteSpeak"><i class="bi bi-volume-up me-1" aria-hidden="true"></i>อ่านเส้นทาง</button>
-        <a class="btn btn-lfa-outline" href="${esc(res.googleMapsUrl)}" target="_blank" rel="noopener"><i class="bi bi-compass me-1" aria-hidden="true"></i>นำทางด้วย Google Maps</a>
+      <div class="d-grid gap-2 mt-2">
+        ${res.mode === 'walking' ? `<button type="button" class="btn btn-lfa btn-xl" id="navArStart"><i class="bi bi-camera-video me-2" aria-hidden="true"></i>เปิดกล้องนำทาง (AR) + AI EYE</button>` :
+          '<div class="alert alert-info py-2 mb-0">กล้องนำทาง (AR) ใช้ได้เฉพาะ "เดิน / วีลแชร์" — ขณะขับรถหรือโดยสาร ให้ใช้เสียงนำทางของ Google Maps</div>'}
+        <a class="btn btn-lfa-outline" href="${esc(res.googleNavigateUrl || res.googleMapsUrl)}" target="_blank" rel="noopener"><i class="bi bi-compass me-1" aria-hidden="true"></i>นำทางด้วยแอป Google Maps (เสียง Google)</a>
+        <button type="button" class="btn btn-lfa-outline" id="navRouteSpeak"><i class="bi bi-volume-up me-1" aria-hidden="true"></i>อ่านเส้นทาง</button>
       </div>`;
+    NavState.route = res; NavState.dest = p;
+    if ($('#navArStart')) $('#navArStart').onclick = () => NavAR.start(res, p);
     $('#navRouteSpeak').onclick = () => TTS.speak('ระยะทาง ' + res.distance + ' ใช้เวลา ' + res.duration + '. ' +
       res.steps.map(s => 'ขั้นที่ ' + s.no + ' ' + s.instruction).join('. ') + '. ' + res.warnings.join(' '));
     autoSpeak(res.spokenText);
@@ -4679,7 +4798,507 @@ body.reduce-motion .visual-flash { animation: none; opacity: 1; transition: opac
     }
   }
 
+  /* ---------- กล้องนำทาง (AR) + AI EYE ในหน้าเดียว ----------
+   * - ลูกศรสีม่วงซ้อนบนภาพกล้อง หันตามเข็มทิศไปยังจุดบนเส้นทางข้างหน้า (~25 เมตร)
+   * - เสียงบอกทางภาษาไทยเมื่อใกล้จุดเลี้ยว · เตือนจุดที่ชุมชนรายงานปัญหาตามเส้นทาง
+   * - AI EYE สแกนภาพทุก ~4 วินาทีเมื่อภาพเปลี่ยน → กรอบสีรอบวัตถุ + พูดเตือนเฉพาะสิ่งกีดขวางอันตราย
+   * - พูดสด: ไมค์ฟังต่อเนื่อง ถามได้เลย (หยุดฟังขณะแอปกำลังพูด เพื่อไม่ให้ได้ยินเสียงตัวเอง)
+   * ข้อจำกัด: GPS คลาด 5–15 เมตร · ลูกศรไม่ได้ยึดกับพื้นถนนจริง · AI EYE ช้ากว่าความจริง 2–4 วินาที
+   */
+  const NavAR = {
+    running: false, route: null, dest: null, stream: null, watchId: null, wakeLock: null,
+    pos: null, heading: null, headingSrc: '', stepIdx: 0, spokenStep: {}, announcedIssues: {},
+    offSince: 0, lastReroute: 0, rerouting: false, arrived: false,
+    scanTimer: null, scanBusy: false, lastSig: null, lastScanAt: 0, lastAlert: {}, eyeOff: false, scanFails: 0,
+    voiceQ: [], speaking: false, voiceTimer: null,
+    micMuted: false, listening: false, talkBusy: false, tapToTalk: false, heardOnce: false, history: [], lastAnswer: '',
+    orientHandler: null, orientEvent: '', boxesTimer: null, lastObjects: [],
+    SCAN_MS: 4000, LOOKAHEAD_M: 25, ARRIVE_M: 15, STEP_DONE_M: 8, OFF_ROUTE_M: 35,
+
+    /* ---------- เริ่ม/หยุด ---------- */
+    async start(route, dest) {
+      // iPhone: ต้องขอสิทธิ์เข็มทิศทันทีที่กดปุ่ม (ก่อน await อื่น ๆ)
+      const orientPerm = (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
+        ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+      if (!route || !route.steps || !route.steps.length) return showError(new Error('ยังไม่มีเส้นทาง กรุณากด "เส้นทาง" ที่สถานที่ก่อน'));
+      if (this.running) this.stop(null, true);
+      if (Live.running) Live.stop(); if (Talk.running) Talk.stop(); if (GLive.running) GLive.stop(null, true);
+      if (Cameras.vision) Cameras.vision.stop();
+
+      if (!(await ensureConsent('camera'))) return;
+      if (!(await ensureConsent('location'))) return;
+      this.route = route; this.dest = dest || {};
+      this.stepIdx = 0; this.spokenStep = {}; this.announcedIssues = {}; this.offSince = 0; this.arrived = false;
+      this.lastAlert = {}; this.lastSig = null; this.history = []; this.lastAnswer = ''; this.lastObjects = [];
+      this.voiceQ = []; this.micMuted = false; this.tapToTalk = false; this.heardOnce = false; this.scanFails = 0;
+      const sv = State.services || CFG.services || {}; this.eyeOff = sv.ai === false;
+
+      const el = $('#navAr');
+      if (el.parentNode !== document.body) document.body.appendChild(el);
+      el.hidden = false; document.body.classList.add('navar-open');
+      $('#navArDest').textContent = 'ไป ' + (this.dest.name || this.dest.placeName || route.endAddress || 'ปลายทาง');
+      $('#navArGmaps').href = route.googleNavigateUrl || route.googleMapsUrl || '#';
+      $('#navArChat').innerHTML = ''; $('#navArBoxes').innerHTML = ''; $('#navArAlert').hidden = true;
+      $('#navArArrow').classList.remove('arrived');
+      this.setStep('กำลังหาตำแหน่ง...', '—', 'bi-arrow-up');
+      this.running = true;
+
+      // กล้องหลัง
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        const v = $('#navArVideo'); v.srcObject = this.stream; await v.play();
+      } catch (e) {
+        this.stream = null;
+        toast('เปิดกล้องไม่ได้ — ยังนำทางด้วยลูกศรและเสียงได้', 'warning');
+      }
+      if (!this.running) return this.releaseMedia();
+
+      // เข็มทิศ
+      const perm = await orientPerm;
+      if (perm === 'granted') this.listenOrientation();
+      else this.setHint('ไม่ได้อนุญาตเข็มทิศ — ลูกศรจะใช้ทิศจากการเดินแทน');
+
+      // GPS ต่อเนื่อง
+      if ('geolocation' in navigator) {
+        this.watchId = navigator.geolocation.watchPosition((p) => this.onPos(p), (e) => {
+          if (e && e.code === 1) this.stop('ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง หยุดนำทางแล้ว');
+          else this.setHint('สัญญาณ GPS อ่อน กำลังลองใหม่...');
+        }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+      }
+      try { if (navigator.wakeLock) this.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { this.wakeLock = null; }
+
+      this.voiceTimer = setInterval(() => this.voiceTick(), 300);
+      if (this.stream && !this.eyeOff) this.scanTimer = setInterval(() => this.scan(), 1000);
+      this.updateEyePill();
+      this.boxesTimer = setInterval(() => this.ageBoxes(), 1000);
+
+      const first = route.steps[0] ? route.steps[0].instruction : '';
+      this.say('เริ่มนำทางไป ' + (this.dest.name || this.dest.placeName || 'ปลายทาง') + ' ระยะทาง ' + (route.distance || '') + ' ' + first +
+        (this.stream && !this.eyeOff ? '. AI EYE จะเตือนเมื่อเจอสิ่งกีดขวาง ถามได้เลย เช่น ข้างหน้ามีอะไร' : ''), 'nav');
+      $('#navArStop').focus();
+      announce('เปิดกล้องนำทางแล้ว');
+    },
+
+    stop(reason, silent) {
+      if (!this.running) return;
+      this.running = false;
+      clearInterval(this.scanTimer); clearInterval(this.voiceTimer); clearInterval(this.boxesTimer);
+      this.scanTimer = this.voiceTimer = this.boxesTimer = null;
+      if (this.watchId !== null) { navigator.geolocation.clearWatch(this.watchId); this.watchId = null; }
+      if (this.orientHandler) { window.removeEventListener(this.orientEvent, this.orientHandler); this.orientHandler = null; }
+      STT.stop(); this.listening = false; this.voiceQ = [];
+      this.releaseMedia();
+      $('#navAr').hidden = true; document.body.classList.remove('navar-open');
+      TTS.stop();
+      if (!silent) { TTS.speak(reason || 'หยุดนำทางแล้ว'); announce(reason || 'หยุดนำทางแล้ว', true); }
+      const back = $('#navArStart'); if (back) back.focus();
+    },
+
+    releaseMedia() {
+      if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+      const v = $('#navArVideo'); if (v) v.srcObject = null;
+      if (this.wakeLock) { try { this.wakeLock.release(); } catch (e) { /* ignore */ } this.wakeLock = null; }
+    },
+
+    /* ---------- ภูมิศาสตร์ ---------- */
+    rad(d) { return d * Math.PI / 180; },
+    dist(a, b) {
+      const R = 6371000, dLat = this.rad(b[0] - a[0]), dLng = this.rad(b[1] - a[1]);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(this.rad(a[0])) * Math.cos(this.rad(b[0])) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    },
+    bearing(a, b) {
+      const y = Math.sin(this.rad(b[1] - a[1])) * Math.cos(this.rad(b[0]));
+      const x = Math.cos(this.rad(a[0])) * Math.sin(this.rad(b[0])) - Math.sin(this.rad(a[0])) * Math.cos(this.rad(b[0])) * Math.cos(this.rad(b[1] - a[1]));
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    },
+    /** จุดบนเส้นทางที่ใกล้ที่สุด → { idx, t, d } (idx = ส่วนของเส้นที่ idx→idx+1) */
+    nearestOnPath(p) {
+      const path = this.route.path || [];
+      let best = { idx: 0, t: 0, d: Infinity };
+      const kx = 111320 * Math.cos(this.rad(p[0])), ky = 110540;
+      for (let i = 0; i + 1 < path.length; i++) {
+        const ax = (path[i][1] - p[1]) * kx, ay = (path[i][0] - p[0]) * ky;
+        const bx = (path[i + 1][1] - p[1]) * kx, by = (path[i + 1][0] - p[0]) * ky;
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+        const cx = ax + t * dx, cy = ay + t * dy, d = Math.sqrt(cx * cx + cy * cy);
+        if (d < best.d) best = { idx: i, t, d };
+      }
+      return best;
+    },
+    /** จุดบนเส้นทางที่อยู่ข้างหน้า LOOKAHEAD_M เมตร */
+    lookahead(p, near) {
+      const path = this.route.path || [];
+      if (path.length < 2) { const s = this.route.steps[this.stepIdx]; return [s.endLat, s.endLng]; }
+      const a = path[near.idx], b = path[near.idx + 1];
+      let cur = [a[0] + (b[0] - a[0]) * near.t, a[1] + (b[1] - a[1]) * near.t], left = this.LOOKAHEAD_M;
+      for (let i = near.idx + 1; i < path.length; i++) {
+        const seg = this.dist(cur, path[i]);
+        if (seg >= left) { const f = left / seg; return [cur[0] + (path[i][0] - cur[0]) * f, cur[1] + (path[i][1] - cur[1]) * f]; }
+        left -= seg; cur = path[i];
+      }
+      return path[path.length - 1];
+    },
+
+    /* ---------- ตำแหน่ง ---------- */
+    onPos(p) {
+      if (!this.running || this.rerouting) return;
+      const c = p.coords, here = [c.latitude, c.longitude];
+      const prev = this.pos;
+      this.pos = { ll: here, acc: Math.round(c.accuracy || 0), t: Date.now() };
+      State.loc = { lat: here[0], lng: here[1], accuracy: this.pos.acc };
+      // ไม่มีเข็มทิศ → ใช้ทิศการเดินจาก GPS
+      if (this.headingSrc !== 'compass') {
+        if (c.heading !== null && !isNaN(c.heading) && c.speed > 0.5) { this.heading = c.heading; this.headingSrc = 'gps'; }
+        else if (prev && this.dist(prev.ll, here) > 4) { this.heading = this.bearing(prev.ll, here); this.headingSrc = 'gps'; }
+      }
+      const steps = this.route.steps, dest = [steps[steps.length - 1].endLat, steps[steps.length - 1].endLng];
+
+      // ถึงปลายทาง
+      if (this.dist(here, dest) <= this.ARRIVE_M) return this.arrive();
+
+      // เลื่อนขั้น: เข้าใกล้ปลายขั้นปัจจุบัน หรือใกล้ปลายขั้นถัดไปมากกว่า
+      while (this.stepIdx < steps.length - 1) {
+        const s = steps[this.stepIdx], n = steps[this.stepIdx + 1];
+        const dEnd = this.dist(here, [s.endLat, s.endLng]);
+        if (dEnd <= this.STEP_DONE_M || this.dist(here, [n.endLat, n.endLng]) < (n.distanceM || 0) - 10) {
+          if (!this.spokenStep[this.stepIdx + ':near']) { this.say(n.instruction, 'nav'); this.buzz([120, 80, 120]); } // ข้ามมาโดยยังไม่ได้บอก → บอกตอนนี้
+          this.stepIdx++;
+        } else break;
+      }
+
+      const near = this.nearestOnPath(here);
+      // ออกนอกเส้นทาง → หาเส้นทางใหม่
+      if (near.d > Math.max(this.OFF_ROUTE_M, this.pos.acc * 1.5)) {
+        if (!this.offSince) this.offSince = Date.now();
+        if (Date.now() - this.offSince > 8000 && Date.now() - this.lastReroute > 30000) this.reroute();
+      } else this.offSince = 0;
+
+      this.target = this.lookahead(here, near);
+      this.updateArrow();
+      this.updateInstruction(here);
+      this.checkIssues(here);
+    },
+
+    updateInstruction(here) {
+      const steps = this.route.steps, i = this.stepIdx, s = steps[i], next = steps[i + 1];
+      const dEnd = Math.round(this.dist(here, [s.endLat, s.endLng]));
+      const text = next ? next.instruction : 'ถึงปลายทาง';
+      this.setStep(text, this.fmtM(dEnd), this.turnIcon(next ? next.maneuver : 'arrive', text));
+      // เวลาที่เหลือ (เดินประมาณ 1.2 ม./วินาที)
+      let rest = dEnd; for (let k = i + 1; k < steps.length; k++) rest += steps[k].distanceM || 0;
+      const speed = this.route.mode === 'driving' ? 8 : 1.2;
+      this.remaining = rest;
+      $('#navArEta').textContent = Math.max(1, Math.round(rest / speed / 60)) + ' นาที · ' + this.fmtM(rest);
+      // เสียงเตือนล่วงหน้า: 50 ม. (ถ้าขั้นยาวพอ) และ 15 ม.
+      const key = i + ':';
+      if (next) {
+        if (dEnd <= 20 && !this.spokenStep[key + 'near']) { this.spokenStep[key + 'near'] = 1; this.spokenStep[key + 'far'] = 1; this.say('อีก ' + dEnd + ' เมตร ' + next.instruction, 'nav'); this.buzz([120, 80, 120]); }
+        else if (dEnd <= 55 && dEnd > 25 && (s.distanceM || 0) > 80 && !this.spokenStep[key + 'far']) { this.spokenStep[key + 'far'] = 1; this.say('อีก ' + (Math.round(dEnd / 10) * 10) + ' เมตร ' + next.instruction, 'nav'); }
+      }
+    },
+
+    arrive() {
+      if (this.arrived) return;
+      this.arrived = true;
+      $('#navArArrow').classList.add('arrived');
+      this.setStep('ถึงปลายทางแล้ว ' + (this.dest.name || this.dest.placeName || ''), '✓', 'bi-flag-fill');
+      $('#navArEta').textContent = 'ถึงแล้ว';
+      this.say('ถึงปลายทางแล้ว ' + (this.dest.name || this.dest.placeName || '') + ' ปลายทางอยู่ใกล้ ๆ ประมาณ ' + this.ARRIVE_M + ' เมตร', 'nav');
+      this.buzz([200, 100, 200, 100, 200]);
+    },
+
+    async reroute() {
+      if (this.rerouting || !this.pos) return;
+      this.rerouting = true; this.lastReroute = Date.now();
+      this.say('ออกนอกเส้นทาง กำลังหาเส้นทางใหม่', 'nav');
+      const d = this.dest;
+      const res = await call('nav.route', { originLat: this.pos.ll[0], originLng: this.pos.ll[1], destLat: d.lat, destLng: d.lng,
+        destName: d.name || d.placeName, mode: this.route.mode || 'walking' }, { silent: true, quiet: true });
+      this.rerouting = false;
+      if (!this.running) return;
+      if (!res) { this.say('หาเส้นทางใหม่ไม่สำเร็จ เดินตามลูกศรต่อได้', 'nav'); return; }
+      this.route = res; this.stepIdx = 0; this.spokenStep = {}; this.offSince = 0;
+      $('#navArGmaps').href = res.googleNavigateUrl || res.googleMapsUrl || '#';
+      this.say('ได้เส้นทางใหม่แล้ว ' + (res.steps[0] ? res.steps[0].instruction : ''), 'nav');
+    },
+
+    checkIssues(here) {
+      (this.route.routeIssues || []).forEach((r) => {
+        if (this.announcedIssues[r.id]) return;
+        const d = Math.round(this.dist(here, [r.lat, r.lng]));
+        if (d > 40) return;
+        this.announcedIssues[r.id] = 1;
+        const t = 'ชุมชนรายงานไว้: ' + r.typeLabel + ' ห่างไปประมาณ ' + d + ' เมตร';
+        this.showAlert(t, false, 9000);
+        this.say('ระวัง ' + t, 'alert');
+      });
+    },
+
+    /* ---------- เข็มทิศและลูกศร ---------- */
+    listenOrientation() {
+      const abs = 'ondeviceorientationabsolute' in window;
+      this.orientEvent = abs ? 'deviceorientationabsolute' : 'deviceorientation';
+      this.orientHandler = (e) => {
+        let h = null;
+        if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading; // iPhone
+        else if ((abs || e.absolute) && e.alpha !== null) h = (360 - e.alpha) % 360;                              // Android
+        if (h === null) return;
+        const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+        h = (h + so + 360) % 360;
+        // กรองสั่น: ค่อย ๆ ปรับแบบวงกลม
+        if (this.heading === null || this.headingSrc !== 'compass') this.heading = h;
+        else { let diff = ((h - this.heading + 540) % 360) - 180; this.heading = (this.heading + diff * 0.25 + 360) % 360; }
+        this.headingSrc = 'compass';
+        this.updateArrow();
+      };
+      window.addEventListener(this.orientEvent, this.orientHandler);
+    },
+    updateArrow() {
+      if (!this.target || !this.pos || this.arrived) return;
+      const b = this.bearing(this.pos.ll, this.target);
+      let rel = 0, hint = '';
+      if (this.heading === null) hint = 'เดินไปสักครู่ ลูกศรจะหันตามทิศการเดิน';
+      else {
+        rel = ((b - this.heading + 540) % 360) - 180;
+        if (Math.abs(rel) > 120) hint = 'หันหลังกลับ';
+        else if (Math.abs(rel) > 45) hint = rel > 0 ? 'หันไปทางขวา' : 'หันไปทางซ้าย';
+      }
+      $('#navArArrow').style.transform = 'rotateX(58deg) rotateZ(' + Math.round(rel) + 'deg)';
+      if (this.pos.acc > 40) hint = (hint ? hint + ' · ' : '') + 'GPS คลาดประมาณ ' + this.pos.acc + ' เมตร';
+      this.setHint(hint);
+    },
+
+    /* ---------- AI EYE ---------- */
+    signature(v) {
+      const c = this.sigCanvas || (this.sigCanvas = document.createElement('canvas'));
+      c.width = 32; c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, 32, 24);
+      const d = g.getImageData(0, 0, 32, 24).data, out = new Array(768);
+      for (let i = 0; i < 768; i++) out[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+      return out;
+    },
+    async scan() {
+      if (!this.running || this.scanBusy || this.eyeOff || document.hidden) return;
+      if (Date.now() - this.lastScanAt < this.SCAN_MS) return;
+      const v = $('#navArVideo');
+      if (!this.stream || !v.videoWidth) return;
+      // ประหยัดโควตา: สแกนเมื่อภาพเปลี่ยน (หรือทุก 15 วินาทีถ้าภาพนิ่ง)
+      const sig = this.signature(v);
+      if (this.lastSig && Live.diff(sig, this.lastSig) < 7 && Date.now() - this.lastScanAt < 15000) return;
+      this.lastSig = sig; this.lastScanAt = Date.now(); this.scanBusy = true; this.updateEyePill();
+      const img = Live.frame(v, 640, 0.7), vw = v.videoWidth, vh = v.videoHeight;
+      try {
+        const res = await api('nav.scan', { image: img.data, mimeType: img.mimeType }, { silent: true });
+        this.scanFails = 0;
+        if (!this.running) return;
+        this.drawBoxes(res.objects || [], vw, vh);
+        const danger = (res.objects || []).filter(o => o.level === 'danger' && (o.distanceM === null || o.distanceM <= 8));
+        if (res.alert && danger.length) {
+          const key = danger.map(o => o.label + o.side).sort().join('|');
+          if (!this.lastAlert[key] || Date.now() - this.lastAlert[key] > 20000) {
+            this.lastAlert[key] = Date.now();
+            this.showAlert(res.alert, true, 7000);
+            this.say(res.alert, 'alert');
+            this.buzz([300]);
+          }
+        }
+      } catch (e) {
+        if (e.code === 'AI_QUOTA' || e.code === 'AI_DISABLED' || e.code === 'AI_NOT_CONFIGURED' || ++this.scanFails >= 4) {
+          this.eyeOff = true;
+          this.showAlert(e.code === 'AI_QUOTA' ? e.message : 'AI EYE หยุดชั่วคราว: ' + e.message + ' — ลูกศรและเสียงนำทางยังใช้ได้', false, 9000);
+        }
+      } finally { this.scanBusy = false; this.updateEyePill(); }
+    },
+    drawBoxes(objs, vw, vh) {
+      const box = $('#navArBoxes'), W = box.clientWidth, H = box.clientHeight;
+      const s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+      this.lastObjects = objs;
+      this.boxesAt = Date.now();
+      box.innerHTML = objs.map((o) => {
+        const [y1, x1, y2, x2] = o.box;
+        // แปลงพิกัดบนภาพ → ตำแหน่งบนจอ (วิดีโอแสดงแบบ cover จึงถูกตัดขอบ) แล้วตัดส่วนที่ล้นจอ
+        let L = ox + x1 / 1000 * vw * s, T = oy + y1 / 1000 * vh * s;
+        let R = ox + x2 / 1000 * vw * s, B = oy + y2 / 1000 * vh * s;
+        L = Math.max(2, L); T = Math.max(2, T); R = Math.min(W - 2, R); B = Math.min(H - 2, B);
+        if (R - L < 16 || B - T < 16) return '';
+        const Wd = R - L, Ht = B - T;
+        const label = o.label + ' · ' + (o.side === 'center' ? 'ข้างหน้า' : o.sideLabel) + (o.distanceM !== null ? ' ' + o.distanceM + ' ม.' : '');
+        return `<div class="navar-box lv-${esc(o.level)}${T < 150 ? ' below' : ''}" style="left:${L.toFixed(0)}px;top:${T.toFixed(0)}px;width:${Wd.toFixed(0)}px;height:${Ht.toFixed(0)}px"><span>${esc(label)}</span></div>`;
+      }).join('');
+    },
+    ageBoxes() {
+      if (!this.boxesAt) return;
+      const age = Date.now() - this.boxesAt;
+      if (age > 9000) { $('#navArBoxes').innerHTML = ''; this.boxesAt = 0; }
+      else if (age > 5000) $$('#navArBoxes .navar-box').forEach(b => b.classList.add('old'));
+    },
+    updateEyePill() {
+      const p = $('#navArEyePill');
+      p.classList.toggle('off', this.eyeOff || !this.stream);
+      p.classList.toggle('busy', this.scanBusy);
+    },
+
+    /* ---------- เสียงพูด (คิว: เตือนอันตรายก่อนคำสั่งนำทาง) ---------- */
+    say(text, kind) {
+      if (!text) return;
+      if (kind === 'nav') this.voiceQ = this.voiceQ.filter(q => q.kind !== 'nav'); // คำสั่งนำทางเก่าไม่ต้องพูดแล้ว
+      const item = { text, kind: kind || 'nav' };
+      if (kind === 'alert') this.voiceQ.unshift(item); else this.voiceQ.push(item);
+      this.voiceTick();
+    },
+    voiceTick() {
+      if (!this.running) return;
+      if (this.speaking) {
+        if (TTS.isBusy() || Date.now() - this.speakStart < 700) return;
+        this.speaking = false;
+        this.speakEnd = Date.now();
+      }
+      if (this.voiceQ.length) {
+        if (this.talkBusy && this.voiceQ[0].kind !== 'alert') return; // รอคำตอบ AI ก่อน ยกเว้นเตือนอันตราย
+        if (this.listening) { STT.stop(); this.listening = false; }
+        const q = this.voiceQ.shift();
+        this.speaking = true; this.speakStart = Date.now();
+        this.setLive('กำลังพูด...', q.kind === 'alert' ? 'เตือนสิ่งกีดขวาง' : 'บอกทาง');
+        TTS.speak(q.text);
+        return;
+      }
+      // ว่าง → ฟังต่อ (เว้นช่วงสั้น ๆ ไม่ให้ไมค์ได้ยินเสียงท้ายประโยค)
+      if (!this.listening && !this.talkBusy && !this.micMuted && !this.tapToTalk && Date.now() - (this.speakEnd || 0) > 350) this.listen();
+    },
+
+    /* ---------- พูดสด ---------- */
+    setLive(title, sub) {
+      $('#navArLiveTitle').textContent = title;
+      if (sub !== undefined) $('#navArLiveSub').textContent = sub;
+      $('#navArLive').classList.toggle('listening', this.listening);
+      $('#navArLive').classList.toggle('muted', this.micMuted);
+    },
+    async listen() {
+      if (!this.running || this.listening || this.talkBusy || this.micMuted) return;
+      if (!STT.supported) { this.micMuted = true; this.setLive('พูดสดใช้ไม่ได้ในเบราว์เซอร์นี้', 'ใช้ Chrome (Android) หรือ Safari (iPhone)'); return; }
+      this.listening = true;
+      this.setLive('พูดสด · กำลังฟังอยู่', this.tapToTalk ? 'พูดได้เลย' : 'ถามได้เลย ไม่ต้องกดปุ่ม');
+      let got = false;
+      const ok = await STT.start({
+        quiet: true,
+        onResult: (fin) => { if (fin && !got) { got = true; this.heardOnce = true; this.handle(fin); } },
+        onError: (code) => {
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            if (this.heardOnce) this.useTapToTalk();
+            else { this.micMuted = true; this.setLive('ไมค์ไม่ได้รับอนุญาต', 'อนุญาตไมโครโฟนในเบราว์เซอร์ แล้วแตะปุ่มไมค์'); }
+          }
+        },
+        onEnd: () => { this.listening = false; if (!got && this.running) this.setLive(this.micMuted ? 'ปิดไมค์อยู่' : 'พูดสด · กำลังฟังอยู่'); }
+      });
+      if (!ok) { this.listening = false; if (this.heardOnce) this.useTapToTalk(); else { this.micMuted = true; this.setLive('เริ่มฟังเสียงไม่สำเร็จ', 'แตะปุ่มไมค์เพื่อลองใหม่'); } }
+    },
+    useTapToTalk() {
+      if (this.tapToTalk) return;
+      this.tapToTalk = true; STT.stop(); this.listening = false;
+      $('#navArMic').setAttribute('aria-label', 'แตะแล้วพูด');
+      this.setLive('แตะปุ่มไมค์แล้วพูด', 'อุปกรณ์นี้ไม่ให้แอปฟังต่อเนื่องเอง');
+    },
+    micButton() {
+      if (this.tapToTalk) { TTS.stop(); this.speaking = false; this.micMuted = false; return this.listen(); }
+      this.micMuted = !this.micMuted;
+      const b = $('#navArMic');
+      b.setAttribute('aria-pressed', this.micMuted ? 'true' : 'false');
+      b.setAttribute('aria-label', this.micMuted ? 'เปิดไมค์' : 'ปิดไมค์ชั่วคราว');
+      b.querySelector('i').className = this.micMuted ? 'bi bi-mic-mute-fill' : 'bi bi-mic-fill';
+      if (this.micMuted) { STT.stop(); this.listening = false; this.setLive('ปิดไมค์อยู่', 'แตะปุ่มไมค์เพื่อพูดสดอีกครั้ง'); }
+      else this.setLive('พูดสด · กำลังฟังอยู่', 'ถามได้เลย ไม่ต้องกดปุ่ม');
+    },
+    /** วางบทสนทนาไว้เหนือแผงด้านล่างพอดี (แผงสูงไม่เท่ากันตามขนาดตัวอักษร) */
+    placeChat() {
+      const panel = $('#navAr .navar-panel');
+      if (panel) $('#navArChat').style.bottom = (panel.offsetHeight + 10) + 'px';
+    },
+    chat(q, a) {
+      this.placeChat();
+      $('#navArChat').innerHTML = (q ? `<div class="me">${esc(q)}</div>` : '') + (a ? `<div class="ai"><b>AI EYE:</b> ${esc(a)}</div>` : '');
+    },
+    async handle(text) {
+      text = String(text || '').trim();
+      if (!text || !this.running) return;
+      STT.stop(); this.listening = false;
+      const t = text.replace(/\s+/g, '');
+      this.chat(text, '');
+      if (/^(หยุดนำทาง|เลิกนำทาง|ยกเลิกนำทาง|ปิดนำทาง)/.test(t)) return this.stop('หยุดนำทางแล้ว');
+      if (/(พูดซ้ำ|พูดอีกครั้ง|พูดอีกที|ทวน|อะไรนะ|ว่าไงนะ)/.test(t)) return this.repeat();
+      if (/(อีกไกล|เหลืออีก|ถึงหรือยัง|อีกนาน|ใกล้ถึง)/.test(t) && this.remaining !== undefined) {
+        const a = this.arrived ? 'ถึงปลายทางแล้ว' : 'เหลืออีกประมาณ ' + this.fmtM(this.remaining) + ' ' + $('#navArEta').textContent.split('·')[0].trim();
+        this.chat(text, a); this.lastAnswer = a; return this.say(a, 'talk');
+      }
+      this.talkBusy = true;
+      this.setLive('กำลังคิด...', 'AI EYE กำลังดูภาพ');
+      const v = $('#navArVideo');
+      const s = this.route.steps[this.stepIdx + 1];
+      const ctx = '(ผู้ใช้กำลังเดินนำทางไป ' + (this.dest.name || this.dest.placeName || 'ปลายทาง') +
+        (s ? ' คำสั่งถัดไป: ' + s.instruction : '') + ') ';
+      const payload = { question: (ctx + text).slice(0, 500), history: this.history.slice(-4), safetyNoted: true };
+      if (this.stream && v.videoWidth) { const img = Live.frame(v, 1280, 0.85); payload.image = img.data; payload.mimeType = img.mimeType; }
+      try {
+        const res = await api('vision.talk', payload, { silent: true });
+        if (!this.running) return;
+        this.history.push({ q: text, a: res.answer }); this.lastAnswer = res.answer;
+        this.chat(text, res.answer);
+        this.say(res.answer, 'talk');
+      } catch (e) {
+        this.chat(text, e.message); this.say(e.message, 'talk');
+      } finally { this.talkBusy = false; }
+    },
+    repeat() {
+      const s = this.route && this.route.steps[this.stepIdx + 1];
+      const txt = this.arrived ? 'ถึงปลายทางแล้ว' : ($('#navArDist').textContent + ' ' + (s ? s.instruction : 'ถึงปลายทาง')).replace('—', '');
+      this.say(txt.replace(/ ม\.\s/, ' เมตร '), 'nav');
+    },
+
+    /* ---------- ส่วนแสดงผล ---------- */
+    setStep(text, dist, icon) {
+      $('#navArStepText').textContent = text;
+      $('#navArDist').textContent = dist;
+      $('#navArTurnIcon').className = 'bi ' + icon;
+    },
+    setHint(t) { const h = $('#navArHint'); h.textContent = t || ''; h.hidden = !t; },
+    showAlert(text, danger, ms) {
+      const a = $('#navArAlert');
+      $('#navArAlertText').textContent = text;
+      a.classList.toggle('danger', !!danger); a.hidden = false;
+      clearTimeout(this.alertTimer); this.alertTimer = setTimeout(() => { a.hidden = true; }, ms || 7000);
+    },
+    turnIcon(m, text) {
+      m = String(m || ''); text = String(text || '');
+      if (m === 'arrive') return 'bi-flag-fill';
+      if (/uturn|กลับรถ/.test(m + text)) return 'bi-arrow-return-left';
+      if (/right|ขวา/.test(m + text)) return /slight|เบี่ยง|ชิด/.test(m + text) ? 'bi-arrow-up-right' : 'bi-arrow-90deg-right';
+      if (/left|ซ้าย/.test(m + text)) return /slight|เบี่ยง|ชิด/.test(m + text) ? 'bi-arrow-up-left' : 'bi-arrow-90deg-left';
+      return 'bi-arrow-up';
+    },
+    fmtM(m) { m = Math.round(m || 0); return m < 1000 ? m + ' ม.' : (Math.round(m / 100) / 10) + ' กม.'; },
+    buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } },
+
+    bind() {
+      $('#navArStop').addEventListener('click', () => this.stop('หยุดนำทางแล้ว'));
+      $('#navArRepeat').addEventListener('click', () => this.repeat());
+      $('#navArMic').addEventListener('click', () => this.micButton());
+      $('#navAr').addEventListener('keydown', (e) => { if (e.key === 'Escape') this.stop('หยุดนำทางแล้ว'); });
+      // ออกจากหน้าแอป: หยุดสแกน/ไมค์ชั่วคราว (GPS และเสียงนำทางยังทำงานถ้าเบราว์เซอร์อนุญาต)
+      document.addEventListener('visibilitychange', () => {
+        if (!this.running) return;
+        if (document.hidden) { STT.stop(); this.listening = false; }
+      });
+      window.addEventListener('resize', () => {
+        if (!this.running) return;
+        this.placeChat();
+        if (this.lastObjects.length && this.boxesAt) this.drawBoxes(this.lastObjects, $('#navArVideo').videoWidth || 1, $('#navArVideo').videoHeight || 1);
+      });
+    }
+  };
+
   function bindNavigation() {
+    NavAR.bind();
     $('#navLocate').addEventListener('click', async () => {
       const loc = await getLocation();
       if (!loc) return;
@@ -4750,6 +5369,7 @@ body.reduce-motion .visual-flash { animation: none; opacity: 1; transition: opac
     });
   }
   TabHooks['nav:favorites'] = loadFavorites;
+  ViewLeave.navigation = () => NavAR.stop(null, true);
 
   /* ======================= COMMUNICATION ======================= */
   const CommState = { convId: store.get('lfa_comm_conv', null) || newId(), captionFinal: '', listening: false, phrases: [] };
