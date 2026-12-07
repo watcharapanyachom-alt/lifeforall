@@ -844,7 +844,7 @@ body.navar-open { overflow: hidden; }
 .navar-arrow svg:nth-child(2) path { opacity: .85; }
 .navar-arrow svg:nth-child(3) path { opacity: .7; }
 .navar-arrow.arrived path { fill: #047857; }
-.navar-hint { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); background: rgba(0,0,0,.72); border-radius: 12px; padding: 6px 12px; font-weight: 700; font-size: 15px; text-align: center; max-width: 90%; }
+.navar-hint { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); background: rgba(0,0,0,.72); border-radius: 12px; padding: 6px 12px; font-weight: 700; font-size: 15px; text-align: center; max-width: 90%; }
 .navar-top { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); background: #5b21b6; border-radius: 18px; padding: 12px 14px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .navar-turn { width: 52px; height: 52px; border-radius: 14px; background: rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 30px; }
 .navar-top-text { flex: 1; min-width: 0; }
@@ -4849,7 +4849,8 @@ body.navar-open { overflow: hidden; }
       this.voiceQ = []; this.micMuted = false; this.tapToTalk = false; this.heardOnce = false; this.scanFails = 0;
       this.describe = store.lget('lfa_navar_describe', 'all') === 'danger' ? 'danger' : 'all';
       this.lastSumKey = ''; this.lastSumAt = 0; this.lastQAt = 0; this.syncDescribeBtn();
-      this.speechBlocked = false; this.holdUntil = 0;
+      this.speechBlocked = false; this.holdUntil = 0; this.forceGemini = false;
+      try { GTTS.unlock(); } catch (e) { /* ignore */ }
       if (this.isIOS) {
         this.tapToTalk = true;
         $('#navArMic').setAttribute('aria-label', 'แตะแล้วพูด');
@@ -5256,9 +5257,13 @@ body.navar-open { overflow: hidden; }
     /** พูดด้วยเสียงของเครื่อง (เร็ว) และรู้แน่ว่าพูดจบเมื่อไร · เครื่องไม่มีเสียงไทย → เสียง Gemini */
     speakNow(text) {
       this.speaking = true; this.speakStart = Date.now();
-      this.speakDeadline = Date.now() + 5000 + String(text).length * 160;
+      this.speakDeadline = Date.now() + 9000 + String(text).length * 200;
       const canDevice = 'speechSynthesis' in window;
-      if (!canDevice || (!TTS.voice && GTTS.enabled())) { this.speakMode = 'gtts'; TTS.speak(text); return; }
+      // คอมพิวเตอร์ส่วนใหญ่ (Windows) ไม่มีเสียงภาษาไทย → เสียงเครื่องเงียบ จึงใช้เสียง Gemini แทนอัตโนมัติ
+      if (!canDevice || this.forceGemini || (!TTS.voice && (this.geminiOk() || GTTS.enabled()))) {
+        this.speakMode = 'gtts'; try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+        GTTS.speak(text); return;
+      }
       this.speakMode = 'device';
       try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
       const chunks = TTS.chunks(text);
@@ -5269,7 +5274,15 @@ body.navar-open { overflow: hidden; }
         u.lang = TTS.lang(); u.rate = TTS.rate(); u.volume = 1;
         if (TTS.voice) u.voice = TTS.voice;
         u.onstart = () => { started = true; };
-        u.onend = done; u.onerror = done;
+        u.onend = done;
+        u.onerror = (e) => {
+          // เครื่องไม่มีเสียงภาษานี้ → สลับไปใช้เสียง Gemini ตลอดการนำทางครั้งนี้
+          if (e && /unavailable|synthesis-failed|not-allowed/.test(e.error || '') && this.geminiOk() && !this.forceGemini) {
+            this.forceGemini = true; left = 0; try { speechSynthesis.cancel(); } catch (x) { /* ignore */ }
+            this.speakMode = 'gtts'; this.speakStart = Date.now(); GTTS.speak(text); return;
+          }
+          done();
+        };
         speechSynthesis.speak(u);
       });
       // Chrome บางรุ่นค้างสถานะ paused / ไม่เริ่มพูด → ปลุกอีกครั้ง
@@ -5285,15 +5298,24 @@ body.navar-open { overflow: hidden; }
           u.onend = u.onerror = () => this.endSpeak();
           speechSynthesis.speak(u);
         } catch (e) { this.endSpeak(); }
-        // ยังเงียบ → เบราว์เซอร์บล็อกเสียง ต้องให้ผู้ใช้แตะจอ 1 ครั้งเพื่อเปิดเสียงคืน
+        // ยังเงียบ → คอมพิวเตอร์: ใช้เสียง Gemini แทน · iPhone: ให้ผู้ใช้แตะจอ 1 ครั้งเพื่อเปิดเสียงคืน
         setTimeout(() => {
           if (started2 || !this.running) return;
+          if (!this.isIOS && this.geminiOk()) {
+            this.forceGemini = true; try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+            this.speaking = true; this.speakMode = 'gtts'; this.speakStart = Date.now(); this.speakDeadline = Date.now() + 20000;
+            GTTS.speak(text); return;
+          }
           this.speechBlocked = true; this.endSpeak();
           this.showAlert('แตะหน้าจอ 1 ครั้งเพื่อเปิดเสียงบรรยาย', false, 10000);
         }, 1500);
       }, 1500);
     },
     endSpeak() { this.speaking = false; this.speakEnd = Date.now(); },
+    geminiOk() {
+      const sv = State.services || CFG.services || {};
+      return !!(State.token && (window.AudioContext || window.webkitAudioContext) && sv.ai !== false && Date.now() > (GTTS.pausedUntilMs || 0));
+    },
 
     /* ---------- พูดสด ---------- */
     setLive(title, sub) {
