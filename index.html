@@ -4822,6 +4822,15 @@ body.navar-open { overflow: hidden; }
 
     /* ---------- เริ่ม/หยุด ---------- */
     async start(route, dest) {
+      // ปลดล็อกเสียงพูดตั้งแต่ตอนแตะปุ่ม (iPhone/Chrome ไม่ยอมให้พูดเองถ้าไม่ได้เริ่มจากการแตะ)
+      try {
+        if ('speechSynthesis' in window) {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance('กำลังเปิดกล้องนำทาง');
+          u.lang = TTS.lang(); u.rate = TTS.rate(); if (TTS.voice) u.voice = TTS.voice;
+          speechSynthesis.speak(u);
+        }
+      } catch (e) { /* ignore */ }
       // iPhone: ต้องขอสิทธิ์เข็มทิศทันทีที่กดปุ่ม (ก่อน await อื่น ๆ)
       const orientPerm = (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
         ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
@@ -5211,25 +5220,58 @@ body.navar-open { overflow: hidden; }
     voiceTick() {
       if (!this.running) return;
       if (this.speaking) {
-        if (TTS.isBusy() || Date.now() - this.speakStart < 700) return;
-        this.speaking = false;
-        this.speakEnd = Date.now();
+        if (Date.now() > this.speakDeadline) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } this.endSpeak(); }
+        else if (this.speakMode === 'device') return;                     // รอ onend ของเสียงเครื่องจริง ๆ
+        else if (TTS.isBusy() || Date.now() - this.speakStart < 1500) return;
+        else this.endSpeak();
       }
+      if (Date.now() < (this.holdUntil || 0)) return;
       // คำบรรยายที่รอนานเกิน 8 วินาทีไม่ตรงกับภาพแล้ว → ทิ้ง
       this.voiceQ = this.voiceQ.filter(q => q.kind !== 'describe' || Date.now() - q.t < 8000);
       if (this.voiceQ.length) {
         if (this.talkBusy && this.voiceQ[0].kind !== 'alert') return; // รอคำตอบ AI ก่อน ยกเว้นเตือนอันตราย
-        if (this.listening) { STT.stop(); this.listening = false; }
+        if (this.listening || STT.rec) {
+          // ปิดไมค์ก่อน แล้วรอให้ระบบเสียงพร้อม (ถ้าพูดทันที iPhone จะกลืนเสียงพูด)
+          STT.stop(); this.listening = false; this.holdUntil = Date.now() + 450; return;
+        }
         const q = this.voiceQ.shift();
-        this.speaking = true; this.speakStart = Date.now();
         this.setLive('กำลังพูด...', { alert: 'เตือนสิ่งกีดขวาง', describe: 'บรรยายสิ่งที่อยู่ข้างหน้า', talk: 'ตอบคำถาม' }[q.kind] || 'บอกทาง');
-        // ใช้เสียงของเครื่อง (พูดทันที) · ถ้าเครื่องไม่มีเสียงภาษาไทย จึงใช้เสียง Gemini
-        TTS.speak(q.text, { device: !!TTS.voice || !GTTS.enabled() });
+        this.speakNow(q.text);
         return;
       }
       // ว่าง → ฟังต่อ (เว้นช่วงสั้น ๆ ไม่ให้ไมค์ได้ยินเสียงท้ายประโยค)
-      if (!this.listening && !this.talkBusy && !this.micMuted && !this.tapToTalk && Date.now() - (this.speakEnd || 0) > 350) this.listen();
+      if (!this.listening && !this.talkBusy && !this.micMuted && !this.tapToTalk && Date.now() - (this.speakEnd || 0) > 500 &&
+          !(('speechSynthesis' in window) && (speechSynthesis.speaking || speechSynthesis.pending)) && !GTTS.busy) this.listen();
     },
+
+    /** พูดด้วยเสียงของเครื่อง (เร็ว) และรู้แน่ว่าพูดจบเมื่อไร · เครื่องไม่มีเสียงไทย → เสียง Gemini */
+    speakNow(text) {
+      this.speaking = true; this.speakStart = Date.now();
+      this.speakDeadline = Date.now() + 5000 + String(text).length * 160;
+      const canDevice = 'speechSynthesis' in window;
+      if (!canDevice || (!TTS.voice && GTTS.enabled())) { this.speakMode = 'gtts'; TTS.speak(text); return; }
+      this.speakMode = 'device';
+      try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      const chunks = TTS.chunks(text);
+      let left = chunks.length, started = false;
+      const done = () => { if (--left <= 0 && this.speaking) this.endSpeak(); };
+      chunks.forEach((c) => {
+        const u = new SpeechSynthesisUtterance(c);
+        u.lang = TTS.lang(); u.rate = TTS.rate(); u.volume = 1;
+        if (TTS.voice) u.voice = TTS.voice;
+        u.onstart = () => { started = true; };
+        u.onend = done; u.onerror = done;
+        speechSynthesis.speak(u);
+      });
+      // Chrome บางรุ่นค้างสถานะ paused / ไม่เริ่มพูด → ปลุกอีกครั้ง
+      setTimeout(() => { try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (e) { /* ignore */ } }, 250);
+      setTimeout(() => {
+        if (this.speaking && this.speakMode === 'device' && !started && !speechSynthesis.speaking) {
+          try { const u = new SpeechSynthesisUtterance(text); u.lang = TTS.lang(); if (TTS.voice) u.voice = TTS.voice; u.onend = u.onerror = () => this.endSpeak(); speechSynthesis.speak(u); } catch (e) { this.endSpeak(); }
+        }
+      }, 1500);
+    },
+    endSpeak() { this.speaking = false; this.speakEnd = Date.now(); },
 
     /* ---------- พูดสด ---------- */
     setLive(title, sub) {
@@ -5264,7 +5306,7 @@ body.navar-open { overflow: hidden; }
       this.setLive('แตะปุ่มไมค์แล้วพูด', 'อุปกรณ์นี้ไม่ให้แอปฟังต่อเนื่องเอง');
     },
     micButton() {
-      if (this.tapToTalk) { TTS.stop(); this.speaking = false; this.micMuted = false; return this.listen(); }
+      if (this.tapToTalk) { TTS.stop(); this.endSpeak(); this.micMuted = false; return this.listen(); }
       this.micMuted = !this.micMuted;
       const b = $('#navArMic');
       b.setAttribute('aria-pressed', this.micMuted ? 'true' : 'false');
